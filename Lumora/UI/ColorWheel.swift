@@ -24,8 +24,11 @@ struct ColorWheel: View {
                     .overlay(Circle().stroke(selected ? Color.white : .white.opacity(0.3), lineWidth: selected ? 2 : 1))
                     .frame(width: diameter, height: diameter)
                     .position(center)
-                Circle().stroke(.black.opacity(0.7), lineWidth: 4).overlay(Circle().stroke(.white, lineWidth: 2))
-                    .frame(width: 12, height: 12)
+                Circle().fill(Color(hue: hue / 360, saturation: saturation / 100, brightness: 1))
+                    .overlay(Circle().stroke(.black.opacity(0.85), lineWidth: 5))
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .frame(width: 20, height: 20)
+                    .shadow(color: .black.opacity(0.6), radius: 2)
                     .position(x: center.x + point.x * radius, y: center.y + point.y * radius)
             }
             .contentShape(Rectangle())
@@ -40,7 +43,7 @@ struct ColorWheel: View {
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier(identifier)
         .accessibilityLabel("\(title) color wheel")
-        .accessibilityValue("Hue \(Int(hue)) degrees, saturation \(Int(saturation)) percent")
+        .accessibilityValue(String(format: NSLocalizedString("Hue %d degrees, saturation %d percent", comment: "Selected wheel color"), Int(hue), Int(saturation)))
         .accessibilityAdjustableAction { direction in
             onChange(hue, min(100, max(0, saturation + (direction == .increment ? 5 : -5))))
         }

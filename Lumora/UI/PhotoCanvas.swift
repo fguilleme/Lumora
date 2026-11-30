@@ -19,6 +19,8 @@ struct PhotoCanvas: View {
     var onLightingAngles: (Double, Double) -> Void = { _, _ in }
     var onLightingEnd: () -> Void = {}
     var healingActive = false
+    var mixerCoverage: CGImage?
+    var mixerCoverageTitle: String?
     var healingPaintZone = false
     var onHealingPaint: (MaskPoint) -> Void = { _ in }
     var onHealingPaintEnd: () -> Void = {}
@@ -144,6 +146,14 @@ struct PhotoCanvas: View {
                 .resizable().aspectRatio(contentMode: .fit)
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .overlay {
+                    if let mixerCoverage, !showingOriginal && !pressing {
+                        Image(decorative: mixerCoverage, scale: 1)
+                            .resizable().aspectRatio(contentMode: .fit)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .allowsHitTesting(false)
+                            .accessibilityLabel("Affected color areas")
+                            .accessibilityIdentifier("mixer-areas-overlay")
+                    }
                     if let clippingOverlay, !showingOriginal && !pressing {
                         Image(decorative: clippingOverlay, scale: 1)
                             .resizable().aspectRatio(contentMode: .fit)
@@ -159,6 +169,15 @@ struct PhotoCanvas: View {
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .contentShape(Rectangle())
                 .clipped()
+                .overlay(alignment: .topTrailing) {
+                    if let title = mixerCoverageTitle, mixerCoverage != nil, !showingOriginal && !pressing {
+                        Text(String(format: NSLocalizedString("Areas · %@", comment: "Mixer coverage preview"), title))
+                            .font(.caption.weight(.medium)).padding(8)
+                            .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
+                            .padding(8).allowsHitTesting(false)
+                            .accessibilityIdentifier("mixer-areas-title")
+                    }
+                }
                 .simultaneousGesture(
                     SpatialTapGesture(count: 2)
                         .exclusively(before: SpatialTapGesture(count: 1))

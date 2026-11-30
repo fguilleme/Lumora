@@ -1447,6 +1447,9 @@ final class EditorSession {
         return ExportRequest(sourceURL: sourceURL, state: state, name: document.originalName)
     }
     var exportEngine: RenderEngine { engine }
+    func mixerCoverage(_ request: MixerCoverageRequest) async throws -> CGImage {
+        try await engine.mixerCoverage(request)
+    }
 
     func memoryWarning() {
         Task { await engine.clearCaches() }

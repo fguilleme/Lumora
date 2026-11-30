@@ -5,45 +5,48 @@ struct ColorMixerView: View {
     let onBegin: (String) -> Void
     let onChange: (MixerChannel, MixerAdjustment) -> Void
     let onEnd: () -> Void
-    @State private var channel: MixerChannel = .red
-    @State private var selectedID = MixerComponent.hue.rawValue
+    @Binding var channel: MixerChannel
+    @Binding var selectedID: String
+    @Binding var showsZones: Bool
+    var preparingZones = false
 
     var body: some View {
         VStack(spacing: 5) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Menu {
                     ForEach(MixerChannel.allCases) { item in
-                        Button {
-                            onEnd(); channel = item
-                        } label: {
-                            VStack(spacing: 4) {
-                                Circle().fill(Color(hue: item.center / 360, saturation: 0.8, brightness: 0.95))
-                                    .frame(width: 22, height: 22)
-                                    .overlay {
-                                        if item == channel {
-                                            Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.black)
-                                        }
-                                    }
-                                    .padding(6)
-                                    .overlay(Circle().stroke(item == channel ? Color.white : .clear, lineWidth: 1.5))
-                                Text(item.title).font(.caption2).foregroundStyle(item == channel ? .primary : .secondary)
-                            }.frame(minWidth: 52, minHeight: 50)
+                        Button { onEnd(); channel = item } label: {
+                            if item == channel { Label(item.title, systemImage: "checkmark") }
+                            else { Text(item.title) }
                         }
-                        .accessibilityLabel(String(format: NSLocalizedString("Range %@", comment: "Color mixer"), item.title))
                         .accessibilityIdentifier("mixer-band-\(item.rawValue)")
-                        .accessibilityAddTraits(item == channel ? .isSelected : [])
                     }
-                    Button {
-                        onEnd(); onChange(channel, MixerAdjustment())
-                    } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(CompactEditorButtonStyle())
-                    .accessibilityLabel(String(format: NSLocalizedString("Reset %@ range", comment: "Color mixer"), channel.title))
-                    .accessibilityIdentifier("mixer-range-reset")
-                }.padding(.horizontal, 2)
+                } label: {
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(hue: channel.center / 360, saturation: 0.8, brightness: 0.95))
+                            .frame(width: 22, height: 22)
+                        Text(channel.title).font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.down").font(.caption2)
+                    }.frame(minHeight: 44)
+                }
+                .accessibilityLabel("Color in the photo")
+                .accessibilityValue(channel.title)
+                .accessibilityIdentifier("mixer-color-menu")
+                Spacer(minLength: 0)
+                Button { showsZones.toggle() } label: {
+                    Label("Areas", systemImage: showsZones ? "eye.fill" : "eye")
+                }
+                .buttonStyle(CompactEditorButtonStyle(selected: showsZones))
+                .accessibilityAddTraits(showsZones ? .isSelected : [])
+                .accessibilityIdentifier("mixer-show-areas")
+                if preparingZones { ProgressView().controlSize(.small).accessibilityLabel("Preparing affected areas") }
+                Button {
+                    onEnd(); onChange(channel, MixerAdjustment())
+                } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
+                .accessibilityLabel(String(format: NSLocalizedString("Reset %@ range", comment: "Color mixer"), channel.title))
+                .accessibilityIdentifier("mixer-range-reset")
             }
+            .padding(.horizontal, 4)
             .dimsDuringAdjustment()
             LinearAdjustmentControl(parameters: parameters, selectedID: $selectedID,
                 onBegin: { onBegin("\(channel.title) · \($0.title)") },

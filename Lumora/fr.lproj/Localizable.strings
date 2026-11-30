@@ -1527,3 +1527,43 @@
 "While adjusting a selected radial or linear mask in Light, Color, Curves, Color Tools, Effects, or Detail, its handles briefly appear without the red overlay. Tap the photo to show them again, then drag a handle to move or reshape the mask. They stay visible during the drag and fade after a few seconds. Other mask types keep their controls in Masks." = "Pendant le réglage d’un masque radial ou linéaire dans Lumière, Couleur, Courbes, Colorimétrie, Effets ou Détail, ses poignées apparaissent brièvement sans le voile rouge. Touchez la photo pour les réafficher, puis déplacez une poignée pour modifier le masque. Elles restent visibles pendant le geste, puis s’effacent après quelques secondes. Les autres types de masque gardent leurs contrôles dans Masques.";
 
 "Reduce the number of creative effects before adjusting this preset's amount." = "Réduisez le nombre d’effets créatifs avant de doser ce préréglage.";
+
+"Adjust colors already present in the photo." = "Modifier les couleurs présentes dans la photo.";
+
+"Add a tint to dark or bright areas." = "Ajouter une teinte aux zones claires ou sombres.";
+
+"Areas" = "Zones";
+
+"Reset color" = "Réinitialiser la couleur";
+
+"Preparing affected areas" = "Préparation des zones concernées";
+
+"Choose a tint" = "Choisir une teinte";
+
+"Current tint" = "Teinte actuelle";
+
+"No tint applied" = "Aucune teinte appliquée";
+
+"Intensity %d" = "Intensité %d";
+
+"Hue %d° · intensity %d" = "Teinte %d° · intensité %d";
+
+"Move around the wheel to choose a tint. Move away from the center to increase its intensity." = "Tournez dans la roue pour choisir une teinte. Éloignez-vous du centre pour augmenter son intensité.";
+
+"Remove tint" = "Retirer la teinte";
+
+"Hue %d degrees, saturation %d percent" = "Teinte %d degrés, saturation %d pour cent";
+
+"%@ color wheel" = "Roue de couleur : %@";
+
+"Affected color areas" = "Zones de couleur concernées";
+
+"Areas · %@" = "Zones · %@";
+
+"Preview affected areas" = "Visualiser les zones concernées";
+
+"Tap Areas to highlight the selected color family on the photo. The preview follows the active mask, if any. It is never exported and does not change any adjustment." = "Touchez Zones pour mettre en évidence la famille de couleurs choisie dans la photo. Cet aperçu tient compte du masque actif, le cas échéant. Il ne modifie aucun réglage et ne figure jamais dans l’export.";
+
+"Tap the current color to open a large wheel. The filled marker shows the selected color. Move away from the center to increase intensity; at zero, no tint is applied." = "Touchez la couleur actuelle pour ouvrir une grande roue. Le repère rempli indique la couleur choisie. Éloignez-vous du centre pour augmenter l’intensité ; à zéro, aucune teinte n’est appliquée.";
+
+"Color in the photo" = "Couleur dans la photo";

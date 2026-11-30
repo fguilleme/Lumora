@@ -1519,3 +1519,43 @@
 "While adjusting a selected radial or linear mask in Light, Color, Curves, Color Tools, Effects, or Detail, its handles briefly appear without the red overlay. Tap the photo to show them again, then drag a handle to move or reshape the mask. They stay visible during the drag and fade after a few seconds. Other mask types keep their controls in Masks." = "While adjusting a selected radial or linear mask in Light, Color, Curves, Color Tools, Effects, or Detail, its handles briefly appear without the red overlay. Tap the photo to show them again, then drag a handle to move or reshape the mask. They stay visible during the drag and fade after a few seconds. Other mask types keep their controls in Masks.";
 
 "Reduce the number of creative effects before adjusting this preset's amount." = "Reduce the number of creative effects before adjusting this preset's amount.";
+
+"Adjust colors already present in the photo." = "Adjust colors already present in the photo.";
+
+"Add a tint to dark or bright areas." = "Add a tint to dark or bright areas.";
+
+"Areas" = "Areas";
+
+"Reset color" = "Reset color";
+
+"Preparing affected areas" = "Preparing affected areas";
+
+"Choose a tint" = "Choose a tint";
+
+"Current tint" = "Current tint";
+
+"No tint applied" = "No tint applied";
+
+"Intensity %d" = "Intensity %d";
+
+"Hue %d° · intensity %d" = "Hue %d° · intensity %d";
+
+"Move around the wheel to choose a tint. Move away from the center to increase its intensity." = "Move around the wheel to choose a tint. Move away from the center to increase its intensity.";
+
+"Remove tint" = "Remove tint";
+
+"Hue %d degrees, saturation %d percent" = "Hue %d degrees, saturation %d percent";
+
+"%@ color wheel" = "%@ color wheel";
+
+"Affected color areas" = "Affected color areas";
+
+"Areas · %@" = "Areas · %@";
+
+"Preview affected areas" = "Preview affected areas";
+
+"Tap Areas to highlight the selected color family on the photo. The preview follows the active mask, if any. It is never exported and does not change any adjustment." = "Tap Areas to highlight the selected color family on the photo. The preview follows the active mask, if any. It is never exported and does not change any adjustment.";
+
+"Tap the current color to open a large wheel. The filled marker shows the selected color. Move away from the center to increase intensity; at zero, no tint is applied." = "Tap the current color to open a large wheel. The filled marker shows the selected color. Move away from the center to increase intensity; at zero, no tint is applied.";
+
+"Color in the photo" = "Color in the photo";

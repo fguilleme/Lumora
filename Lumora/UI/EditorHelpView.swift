@@ -407,6 +407,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .colorTools:
             return [
                 HelpSection("Color Mixer", [
+                    HelpItem("Preview affected areas", "Tap Areas to highlight the selected color family on the photo. The preview follows the active mask, if any. It is never exported and does not change any adjustment."),
                     HelpItem("Eight ranges", "Red, Orange, Yellow, Green, Aqua, Blue, Purple, and Magenta target color families present in the photo."),
                     HelpItem("Hue", "Moves the chosen color toward neighboring colors. A blue sky, for example, can shift toward aqua or purple."),
                     HelpItem("Saturation", "Changes that family's intensity without applying global saturation to the whole photo."),
@@ -414,6 +415,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
                     HelpItem("Reset a range", "Restores the current family's three values without changing the other seven.")
                 ]),
                 HelpSection("Grading", [
+                    HelpItem("Choose a tint", "Tap the current color to open a large wheel. The filled marker shows the selected color. Move away from the center to increase intensity; at zero, no tint is applied."),
                     HelpItem("Tonal regions", "Choose Shadows, Midtones, or Highlights. The wheel controls hue and intensity in that region; luminance has a separate control."),
                     HelpItem("Blending and Balance", "Blending softens or distinguishes transitions between regions. Balance shifts the treatment toward dark or light tones."),
                     HelpItem("Grading presets", "Built-in looks fill only the grading controls. Move the wheel or a slider afterward; the state becomes Custom.")

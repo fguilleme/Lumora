@@ -39,6 +39,17 @@ struct EditorView: View {
     @State private var curveSamplingBuffer: CurveSamplingBuffer?
     @State private var selectedLightParameter = Adjustment.exposure.rawValue
     @State private var selectedColorParameter = Adjustment.temperature.rawValue
+    @State private var colorToolsMode = ColorToolsView.Mode.mixer
+    @State private var mixerChannel = MixerChannel.red
+    @State private var mixerZonesVisible = false
+    @State private var mixerCoverageImage: CGImage?
+    private var mixerCoverageRequest: MixerCoverageRequest? {
+        guard activeToolPanel == .colorTools, colorToolsMode == .mixer, mixerZonesVisible,
+              !session.state.suspendedSections.contains(.colorTools), let url = session.originalURL else { return nil }
+        if session.selectedMaskID != nil && session.state.suspendedSections.contains(.masks) { return nil }
+        return MixerCoverageRequest(source: MixerCoverageSource(url: url, state: session.state, maskID: session.selectedMaskID),
+                                    channel: mixerChannel)
+    }
     @AppStorage("editor.controlsSide") private var controlsSideRaw = ControlsSide.leading.rawValue
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.layoutDirection) private var layoutDirection
@@ -178,6 +189,8 @@ struct EditorView: View {
                             },
                             onLightingEnd: session.finishInteraction,
                             healingActive: (activeToolPanel == .beauty || activeToolPanel == .repair) && session.healingActive,
+                            mixerCoverage: mixerCoverageRequest == nil ? nil : mixerCoverageImage,
+                            mixerCoverageTitle: mixerZonesVisible ? mixerChannel.title : nil,
                             healingPaintZone: session.healingPaintZone,
                             onHealingPaint: session.paintHealing,
                             onHealingPaintEnd: session.endHealingStroke,
@@ -418,6 +431,17 @@ struct EditorView: View {
             session.flush()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in session.memoryWarning() }
+        .task(id: mixerCoverageRequest) {
+            mixerCoverageImage = nil
+            guard let request = mixerCoverageRequest else { return }
+            do {
+                let image = try await session.mixerCoverage(request)
+                try Task.checkCancellation()
+                if request == mixerCoverageRequest { mixerCoverageImage = image }
+            } catch is CancellationError { } catch { session.error = error.localizedDescription }
+        }
+        .onChange(of: activeToolPanel) { _, active in if active != .colorTools { mixerZonesVisible = false } }
+        .onChange(of: colorToolsMode) { _, mode in if mode != .mixer { mixerZonesVisible = false } }
     }
 
     private func sourceFormat(_ result: RenderResult) -> String {
@@ -458,6 +482,7 @@ struct EditorView: View {
         case .light, .color: 154
         case .detail: 118
         case .curve: 272
+        case .colorTools: 264
         case .geometry: 220
         default: 252
         }
@@ -763,7 +788,9 @@ struct EditorView: View {
                            onBegin: session.beginInteraction,
                            onMixerChange: session.setMixer,
                            onGradingChange: session.setGrading,
-                           onEnd: session.finishInteraction)
+                           onEnd: session.finishInteraction,
+                           mode: $colorToolsMode, channel: $mixerChannel, showsZones: $mixerZonesVisible,
+                           preparingZones: mixerCoverageRequest != nil && mixerCoverageImage == nil)
         case .creative:
             CreativeEffectsView(session: session, selected: $selectedCreativeEffectID)
         case .effects:

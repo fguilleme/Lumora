@@ -106,6 +106,7 @@ actor RenderEngine {
     private var lastLUT: Data?
     private var autoCache: (AutoAnalysisKey, AutoProposal)?
     private var coreAutoCache: (CoreAutoCacheKey, CoreImageAutoEngine.Capture)?
+    private var mixerCoverageCache: (MixerCoverageSource, CGImage, [Float]?)?
     private var autoBaselines: [(AutoBaselineKey, CGImage)] = []
     private var beautyCache: (BeautyAnalysisKey, BeautyMasks)?
     private(set) var autoBaselineBuildCount = 0
@@ -149,6 +150,7 @@ actor RenderEngine {
     func depthLensInferenceCount() -> Int { depthLensEngine?.inferenceCount ?? 0 }
 
     func clearCaches() {
+        mixerCoverageCache = nil
         cinematicGlowGPU?.releaseFrame()
         depthLensEngine?.invalidate()
         depthLensGeometry = nil; depthLensOptics = nil
@@ -516,6 +518,41 @@ actor RenderEngine {
             lastLUTState = colorState; lastLUT = data
             return data
         }
+    }
+
+    /// A preview aid only; this bitmap never enters the photographic graph or export.
+    func mixerCoverage(_ request: MixerCoverageRequest) throws -> CGImage {
+        if sourceURL != request.source.url { clearCaches(); sourceURL = request.source.url }
+        if mixerCoverageCache?.0 != request.source {
+            let source = request.source
+            let original = try preview(url: source.url, maximum: 1536, optics: source.state.optics)
+            let input = CIImage(cgImage: original)
+            var image = try adjusted(input, state: source.state, bypassCreative: true)
+            if let local = source.local { image = try applyDevelopment(image, state: local, deferDetail: true) }
+            let extent = image.extent
+            let scale = min(1, 768 / max(extent.width, extent.height))
+            let transform = CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            image = image.transformed(by: transform)
+            let bounds = CGRect(x: 0, y: 0, width: max(1, floor(image.extent.width)), height: max(1, floor(image.extent.height)))
+            guard let bitmap = context.createCGImage(image, from: bounds, format: .RGBA8,
+                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else { throw PhotoError.renderFailed }
+            var matte: [Float]?
+            if let mask = source.mask {
+                let map = MaskRenderGeometry(sourceSize: input.extent.size, current: source.state.geometry)
+                let maskImage = try MaskRenderer.makeMask(mask, extent: extent, geometry: map).transformed(by: transform)
+                var rgba = [Float](repeating: 0, count: bitmap.width * bitmap.height * 4)
+                context.render(maskImage, toBitmap: &rgba, rowBytes: bitmap.width * 16, bounds: bounds,
+                    format: .RGBAf, colorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+                matte = stride(from: 0, to: rgba.count, by: 4).map { rgba[$0] }
+            }
+            try Task.checkCancellation()
+            mixerCoverageCache = (source, bitmap, matte)
+        }
+        guard let cached = mixerCoverageCache,
+              let output = try ColorMixerCoverage.make(from: cached.1, matte: cached.2, channel: request.channel)
+        else { throw PhotoError.renderFailed }
+        return output
     }
 
     func export(request: ExportRequest, settings: ExportSettings, directory: URL,
