@@ -10,6 +10,7 @@ struct AutoAnalysisKey: Sendable, Equatable {
     init(url: URL, version: String, state: EditState, maskID: UUID?, maximum: Int = 512) {
         self.url=url;self.version=version;self.maximum=maximum
         var upstream=EditState();upstream.optics=state.optics;upstream.geometry=state.geometry
+        upstream.repairs = state.repairs
         if let index=state.masks.firstIndex(where:{$0.id==maskID}) {
             upstream=state;upstream.creative=CreativeEffectStack()
             upstream.masks=Array(state.masks.prefix(index))

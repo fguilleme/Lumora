@@ -177,18 +177,20 @@ struct EditorView: View {
                                 }
                             },
                             onLightingEnd: session.finishInteraction,
-                            healingActive: activeToolPanel == .beauty && session.healingActive,
+                            healingActive: (activeToolPanel == .beauty || activeToolPanel == .repair) && session.healingActive,
                             healingPaintZone: session.healingPaintZone,
                             onHealingPaint: session.paintHealing,
                             onHealingPaintEnd: session.endHealingStroke,
-                            healingCorrections: session.state.beauty.corrections,
+                            healingCorrections: session.healingCorrections,
+                            healingHiddenSources: Set(session.state.repairs.filter(\.usesInpainting).map(\.id)),
                             healingSelectedID: session.selectedHealingID,
                             healingGeometry: session.healingGeometry,
+                            onHealingViewport: { session.healingViewportSize = $0 },
                             onHealingTap: session.healingTap,
                             onHealingSelect: { session.selectedHealingID = $0 },
                             onHealingBegin: { session.beginInteraction(String(localized: "Correction")) },
                             onHealingMove: { session.moveHealing($0, source: $1, visible: $2) },
-                            onHealingEnd: session.finishInteraction,
+                            onHealingEnd: session.finishHealingInteraction,
                             onPhotoTap: { showFullscreenPhoto = true },
                             showingOriginal: $session.showingOriginal,
                             dlcSettings: activeDLCSettings,
@@ -447,7 +449,7 @@ struct EditorView: View {
     }
 
     private var showsPhotoInformation: Bool {
-        ![Panel.creative, .depthLens, .lighting, .optics, .geometry, .masks, .presets, .exif, .help, .settings].contains(panel)
+        ![Panel.creative, .repair, .depthLens, .lighting, .optics, .geometry, .masks, .presets, .exif, .help, .settings].contains(panel)
     }
 
     private var portraitControlContentHeight: CGFloat {
@@ -787,6 +789,8 @@ struct EditorView: View {
                        onV2Change: session.setBeautyV2,
                        onEnd: session.finishInteraction,
                        onReset: session.resetBeauty)
+        case .repair:
+            SmartEraserView(session: session)
         case .optics:
             OpticsView(settings: session.state.optics, availability: result.optics, isRAW: result.isRAW,
                        onProfileChange: session.setProfileCorrection,
@@ -841,7 +845,7 @@ struct EditorView: View {
                       onParameter: session.setMaskParameter,
                       onEnd: session.finishInteraction)
         case .presets:
-            PresetsView(controller: presetController, state: session.state, onApply: session.applyPreset)
+            PresetsView(session: session, controller: presetController, state: session.state, onApply: session.applyPreset)
         case .exif:
             EXIFMetadataView(sourceURL: session.originalURL)
         case .help:
@@ -1025,7 +1029,7 @@ struct EditorView: View {
     }
     private func selectPanel(_ item: Panel) {
         focusedAdjustmentID = nil
-        if item == .lighting || item == .depthLens || item == .optics || item == .geometry || item == .beauty || item == .exif { session.selectBaseLayer() }
+        if item == .lighting || item == .depthLens || item == .optics || item == .geometry || item == .beauty || item == .repair || item == .exif { session.selectBaseLayer() }
         else { session.finishInteraction() }
         panel = item
         controlsVisible = true

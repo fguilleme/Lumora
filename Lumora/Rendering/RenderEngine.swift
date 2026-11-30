@@ -48,7 +48,7 @@ enum PreviewMemoryBudget {
     static func sourceLimit(for state: EditState) -> Int {
         let heavy = !state.beauty.isIdentity || state.depthLens?.enabled == true
             || state.depthLighting?.isActive == true || state.effects.cinematicGlowIntensity > 0
-            || !state.creative.effects.isEmpty || state.masks.count > 3
+            || !state.creative.effects.isEmpty || !state.repairs.isEmpty || state.masks.count > 3
             || state.detail.blur > 0 || state.masks.contains { $0.adjustments.detail.blur > 0 }
         return heavy ? PreviewQuality.high.rawValue : 4096
     }
@@ -69,6 +69,7 @@ struct ExportMemoryBudget {
         if state.depthLens?.enabled == true { bytesPerPixel += 48 }
         if state.depthLighting?.isActive == true { bytesPerPixel += 12 }
         if state.effects.cinematicGlowIntensity > 0 { bytesPerPixel += 60 }
+        if !state.repairs.isEmpty { bytesPerPixel += 16 }
         let nativeBytes = sourceBytes + cropped.width * cropped.height * bytesPerPixel
         // Leave room for inference, encoding and changes in iOS's process limit.
         let budget = Double(availableBytes) * 0.65
@@ -114,6 +115,7 @@ actor RenderEngine {
         var sourceVersion: String
         var optics: OpticsSettings
         var geometry: GeometrySettings
+        var repairs: [ImageRepair]
     }
     private struct AutoBaselineKey: Equatable {
         var maximum: Int
@@ -240,7 +242,10 @@ actor RenderEngine {
         }
         let prepared: CIImage
         if key.mask != nil { prepared = try adjusted(input, state: key.upstream, bypassCreative: true) }
-        else { prepared = GeometryRenderer.apply(try OpticsRenderer.apply(input, settings: state.optics), settings: state.geometry) }
+        else {
+            let repaired = try ImageRepairRenderer.apply(input, repairs: state.repairs)
+            prepared = GeometryRenderer.apply(try OpticsRenderer.apply(repaired, settings: state.optics), settings: state.geometry)
+        }
         let maskGeometry = MaskRenderGeometry(sourceSize: input.extent.size, current: state.geometry)
         let matte = try key.mask.map { try MaskRenderer.makeMask($0, extent: prepared.extent, geometry: maskGeometry) }
         let pixels = AutoAnalysisInput.pixels(prepared, context: context, maximum: maximum, mask: matte)
@@ -260,6 +265,7 @@ actor RenderEngine {
     /// Manual sliders reuse these pixels; export still evaluates the saved recipe
     /// at full resolution rather than upscaling a preview.
     private func previewAutoBaseline(_ input: CIImage, state: EditState, maximum: Int) throws -> CIImage? {
+        guard state.repairs.isEmpty else { return nil }
         guard let recipe = state.coreImageAuto else { return nil }
         // A healed image cannot reuse the unhealed Auto baseline. Neutral/disabled
         // corrections keep the existing cache path and its exact pixel identity.
@@ -294,7 +300,7 @@ actor RenderEngine {
         let metadata = try url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
         let key = CoreAutoCacheKey(url: url,
             sourceVersion: "\(metadata.contentModificationDate?.timeIntervalSince1970 ?? 0)-\(metadata.fileSize ?? 0)",
-            optics: state.optics, geometry: state.geometry)
+            optics: state.optics, geometry: state.geometry, repairs: state.repairs)
         if let cached = coreAutoCache, cached.0 == key {
             return (cached.1, true, autoMilliseconds(start))
         }
@@ -310,7 +316,8 @@ actor RenderEngine {
             source = decoded
         }
         let normalized = source.transformed(by: CGAffineTransform(translationX: -source.extent.minX, y: -source.extent.minY))
-        let prepared = GeometryRenderer.apply(try OpticsRenderer.apply(normalized, settings: state.optics), settings: state.geometry)
+        let repaired = try ImageRepairRenderer.apply(normalized, repairs: state.repairs)
+        let prepared = GeometryRenderer.apply(try OpticsRenderer.apply(repaired, settings: state.optics), settings: state.geometry)
         let scale = min(1, 2048 / max(prepared.extent.width, prepared.extent.height))
         let sample = scale < 1 ? prepared.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : prepared
         guard let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB),
@@ -349,6 +356,28 @@ actor RenderEngine {
         return try ManualHealingAnalysis.prepare(developed, masks: masks, context: context)
     }
 
+    func prepareImageRepair(url: URL, state: EditState) throws -> ManualHealingAnalysis {
+        if sourceURL != url { clearCaches(); sourceURL = url }
+        let original = try preview(url: url, maximum: 1024, optics: state.renderingState.optics)
+        return try ManualHealingAnalysis.prepare(CIImage(cgImage: original), masks: nil, context: context)
+    }
+
+    func generateRepair(url: URL, state: EditState, correction: ManualBlemishCorrection) throws -> ImageRepair {
+        if sourceURL != url { clearCaches(); sourceURL = url }
+        // Inpainting and depth inference must not retain their model workspaces together.
+        depthLensEngine = nil
+        depthLensGeometry = nil; depthLensOptics = nil
+        cinematicGlowGPU = nil
+        context.clearCaches()
+        defer { context.clearCaches() }
+        let original = try preview(url: url, maximum: 2048, optics: state.renderingState.optics)
+        var sourceState = state
+        sourceState.repairs.removeAll { $0.id == correction.id }
+        let input = try ImageRepairRenderer.apply(CIImage(cgImage: original), repairs: sourceState.repairs)
+        let (png, rect) = try InpaintingRenderer.generate(input, correction: correction, context: context)
+        return ImageRepair(correction: correction, patchPNG: png, patchRect: rect, usesInpainting: true)
+    }
+
     private func beautyMasks(for source: CIImage, state: EditState) throws -> BeautyMasks {
         let key = BeautyAnalysisKey(url: sourceURL,
             width: sourceURL == nil ? Int(source.extent.width) : sourceWidth,
@@ -371,8 +400,9 @@ actor RenderEngine {
     }
 
     /// Shared adjustment graph for both preview and export. No SwiftUI or bitmap history.
-    private func adjusted(_ input: CIImage, state: EditState, bypassCreative: Bool = false,
+    private func adjusted(_ original: CIImage, state: EditState, bypassCreative: Bool = false,
                           autoBaseline: CIImage? = nil) throws -> CIImage {
+        let input = try ImageRepairRenderer.apply(original, repairs: state.repairs)
         let maskGeometry = MaskRenderGeometry(sourceSize: input.extent.size, current: state.geometry)
         var image: CIImage
         let beautyActive = !state.beauty.isIdentity

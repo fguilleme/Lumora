@@ -17,7 +17,12 @@ struct CreativeEffectsView: View {
         if !dynamicTypeSize.isAccessibilitySize {
             Text("FX").font(.caption).foregroundStyle(.secondary)
         }
-        Toggle("FX", isOn: Binding(get: { !session.bypassCreative }, set: { session.setCreativeBypass(!$0) }))
+        Toggle("FX", isOn: Binding(
+            get: { !session.bypassCreative && !session.state.suspendedSections.contains(.creative) },
+            set: { enabled in
+                if session.state.suspendedSections.contains(.creative) { session.toggleSection(.creative) }
+                session.setCreativeBypass(!enabled)
+            }))
             .labelsHidden().accessibilityLabel("Enable Creative preview")
             .accessibilityIdentifier("creative-preview-toggle")
         Button { session.finishInteraction(); showsTile = true } label: {

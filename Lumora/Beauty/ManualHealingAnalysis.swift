@@ -34,7 +34,7 @@ struct ManualHealingAnalysis: Sendable {
   var faceWidthFraction: Double
   var size: CGSize { CGSize(width: width, height: height) }
 
-  static func prepare(_ input: CIImage, masks: BeautyMasks, context: CIContext) throws -> Self {
+  static func prepare(_ input: CIImage, masks: BeautyMasks?, context: CIContext) throws -> Self {
     let e = input.extent.integral
     let w = Int(e.width)
     let h = Int(e.height)
@@ -43,7 +43,7 @@ struct ManualHealingAnalysis: Sendable {
     context.render(
       input, toBitmap: &rgba, rowBytes: w * 16, bounds: e, format: .RGBAf, colorSpace: space)
     var matte = [Float](repeating: 0, count: w * h * 4)
-    if let mask = masks.skin {
+    if let mask = masks?.skin {
       let image = CIImage(cgImage: mask).transformed(
         by: CGAffineTransform(
           scaleX: CGFloat(w) / CGFloat(mask.width), y: CGFloat(h) / CGFloat(mask.height)))
@@ -54,7 +54,43 @@ struct ManualHealingAnalysis: Sendable {
     return Self(
       width: w, height: h, pixels: rgba,
       skin: stride(from: 0, to: matte.count, by: 4).map { matte[$0] },
-      faceWidthFraction: Double(masks.faceWidthFraction))
+      faceWidthFraction: Double(masks?.faceWidthFraction ?? 0))
+  }
+
+  func proposeRepair(at point: MaskPoint, radius: Double, existing: [ManualBlemishCorrection]) throws -> HealingProposal? {
+    let r = max(2, radius * Double(min(width, height)))
+    let tx = point.x * Double(width), ty = point.y * Double(height)
+    var candidates: [HealingCandidate] = []
+    for ring in 0..<8 {
+      try Task.checkCancellation()
+      let distance = r * (2.5 + Double(ring) * 1.3)
+      for index in 0..<32 {
+        let angle = Double(index) * .pi / 16
+        let sx = tx + cos(angle) * distance, sy = ty + sin(angle) * distance
+        guard sx >= r * 1.5, sy >= r * 1.5, sx < Double(width)-r*1.5, sy < Double(height)-r*1.5 else { continue }
+        let source = self.point(sx, sy)
+        guard !existing.contains(where: {
+          HealingTargetMask.value(source, correction: $0, size: size) > 0.05
+        }) else { continue }
+        // Compare intact boundary rings, excluding the object to remove.
+        var error = 0.0
+        for sample in 0..<32 {
+          let a = Double(sample) * .pi / 16
+          let dx = cos(a) * r * 1.35, dy = sin(a) * r * 1.35
+          let delta = rgb(Int(tx+dx), Int(ty+dy)) - rgb(Int(sx+dx), Int(sy+dy))
+          error += abs(delta.x) + abs(delta.y) + abs(delta.z)
+        }
+        let score = error / 96 + distance / Double(max(width, height)) * 0.04
+        candidates.append(.init(center: source, score: score, luminance: score, chroma: 0,
+          texture: 0, edge: 0, skin: 1, anomaly: 0, repetition: 0, eligible: true))
+      }
+    }
+    candidates.sort { $0.score < $1.score }
+    let best = candidates.first
+    var correction = ManualBlemishCorrection(targetCenter: point, targetRadius: radius,
+      sourceCenter: best?.center ?? point, confidence: best.map { max(0, 1-$0.score/0.25) } ?? 0, faceWidthFraction: 1)
+    correction.generalRepair = true
+    return HealingProposal(correction: correction, candidates: Array(candidates.prefix(24)), targetMS: 0, sourceMS: 0)
   }
   private func index(_ x: Int, _ y: Int) -> Int {
     min(height - 1, max(0, y)) * width + min(width - 1, max(0, x))

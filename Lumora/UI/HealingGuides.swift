@@ -3,6 +3,7 @@ import SwiftUI
 struct HealingGuides: View {
   let corrections: [ManualBlemishCorrection]
   let selected: UUID?
+  var hiddenSources: Set<UUID> = []
   let map: HealingGeometry
   let rect: CGRect
   let onSelect: (UUID) -> Void
@@ -47,7 +48,7 @@ struct HealingGuides: View {
         }.opacity(0.22).allowsHitTesting(false)
       }
       ForEach(corrections) { c in
-        if c.id == selected {
+        if c.id == selected && !hiddenSources.contains(c.id) {
           Path { p in
             p.move(to: screen(c.targetCenter))
             p.addLine(to: screen(c.sourceCenter))
@@ -88,7 +89,7 @@ struct HealingGuides: View {
               // The 44-point hit areas can overlap at fit zoom. Route to the
               // nearest visible handle, not whichever view is drawn last.
               var candidates = corrections.map { ($0.id, false, $0.targetCenter) }
-              if let selected = corrections.first(where: { $0.id == selected }) {
+              if let selected = corrections.first(where: { $0.id == selected && !hiddenSources.contains($0.id) }) {
                 candidates.append((selected.id, true, selected.sourceCenter))
               }
               let nearest = candidates.min { a, b in

@@ -200,7 +200,7 @@ private struct HelpSection: Identifiable {
 }
 
 private enum EditorHelpTopic: String, CaseIterable, Identifiable {
-    case commonGestures, creative, light, color, curves, colorTools, effects, detail, depthLens, lighting, beauty, optics, geometry, masks, presets, exif, settings, credits
+    case commonGestures, creative, light, color, curves, colorTools, effects, detail, depthLens, lighting, beauty, repair, optics, geometry, masks, presets, exif, settings, credits
     var id: String { rawValue }
 
     var title: String {
@@ -216,6 +216,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .depthLens: String(localized: "Depth Lens")
         case .lighting: String(localized: "Lighting")
         case .beauty: String(localized: "Beauty")
+        case .repair: String(localized: "Smart Eraser")
         case .optics: String(localized: "Optics")
         case .geometry: String(localized: "Geometry")
         case .masks: String(localized: "Masks")
@@ -239,6 +240,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .depthLens: "camera.aperture"
         case .lighting: "lightbulb"
         case .beauty: "face.smiling"
+        case .repair: "eraser"
         case .optics: "camera.aperture"
         case .geometry: "crop.rotate"
         case .masks: "circle.dashed.inset.filled"
@@ -262,6 +264,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .depthLens: "Depth of field and focus by touch"
         case .lighting: "Experimental depth-based lighting, off by default"
         case .beauty: "Local, restrained portrait retouching"
+        case .repair: "Remove objects with local or offline reconstruction"
         case .optics: "Lens profile and manual corrections"
         case .geometry: "Horizon, perspective, and crop"
         case .masks: "Layers and local adjustments"
@@ -285,6 +288,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .depthLens: "Depth Lens simulates depth of field from an estimated depth map. It can blur areas in front of and behind the selected focus plane. The original photo is preserved; the effect is off by default."
         case .lighting: "Lighting is an experimental simulation using estimated depth. It is disabled by default, including for existing photos. Enable it explicitly to try it; it does not reconstruct the real scene lighting."
         case .beauty: "Beauty adjusts detected faces without changing their shape. Its masks and frequency separation preserve texture; inspect skin and eyes at 100%."
+        case .repair: "Tap an object to remove it. Small areas use a local source; larger areas are reconstructed on the device. Download the model once to enable reconstruction."
         case .optics: "Optics corrects lens defects. A manufacturer profile is available only when the RAW exposes a compatible one; manual adjustments remain available otherwise."
         case .geometry: "Geometry changes orientation, perspective, and framing. It changes which part of the photo is visible without altering the source file."
         case .masks: "Masks creates layers for local adjustments. Select a mask here, then use controls in other tabs to edit only its area."
@@ -297,6 +301,12 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
 
     var sections: [HelpSection] {
         switch self {
+        case .repair:
+            return [HelpSection("Smart Eraser", [
+                HelpItem("Target area", "Use Size before tapping, then Edit correction area to paint the shape. The method is selected automatically from the area and source match."),
+                HelpItem("Offline reconstruction", "The LaMa model is downloaded once. Photos stay on the device. Reconstruction uses the surrounding image and may need a smaller area on complex scenes."),
+                HelpItem("Undo and redo", "Corrections are saved separately from the original and can be removed or undone.")
+            ])]
         case .commonGestures:
             return [
                 HelpSection("On the photo", [
@@ -593,6 +603,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
                 HelpSection("Create and apply", [
                     HelpItem("Create a preset", "Give it a name and choose groups to save. Light, Color, Curves, Color Mixer, Grading, Effects, Detail, and Creative can be included. Optics, Geometry, and Masks are optional."),
                     HelpItem("Apply", "Only groups stored in the preset are replaced. Other photo settings remain as they are; application is one undoable action."),
+                    HelpItem("Preset amount", "Hold Apply to reveal a percentage, then drag the ruler to adjust the preset from the photo's previous settings. Crop and mask shapes are applied at full strength."),
                     HelpItem("Personal presets", "Reuse your development choices on other photos. Creative looks and Grading presets are built into their respective tools.")
                 ]),
                 HelpSection("Manage and share", [
@@ -602,6 +613,9 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
             ]
         case .credits:
             return [
+                HelpSection("Offline reconstruction", [
+                    HelpItem("LaMa", "LaMa by Roman Suvorov and contributors, converted to Core ML by Daisuke Majima (john-rocky). Downloaded from mlboydaisuke/LaMa-CoreML under Apache License 2.0. The complete license is included with Lumora.")
+                ]),
                 HelpSection("Lumora", [
                     HelpItem("Design and development", "Created by François Guillemé. Lumora's interface, editing pipeline, photographic effects, and validation tools were designed and developed specifically for the application."),
                     HelpItem("Made for Apple platforms", "Lumora is written in Swift and SwiftUI. Image rendering uses Core Image and Metal; Vision supports image analysis and masks; Core ML runs depth estimation and Magic Selection on the device.")

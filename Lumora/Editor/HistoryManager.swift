@@ -24,6 +24,11 @@ struct HistoryManager: Sendable {
         if undoStack.count > 100 { undoStack.removeFirst() }
         redoStack.removeAll()
     }
+    /// Attach an asynchronously generated patch to its existing user operation.
+    mutating func completeDerivedResult(from snapshot: EditState, to result: EditState) {
+        guard transaction == nil, let command = undoStack.last, command.after == snapshot else { return }
+        undoStack[undoStack.count - 1] = EditCommand(name: command.name, before: command.before, after: result)
+    }
     mutating func undo() -> EditState? {
         guard let command = undoStack.popLast() else { return nil }
         redoStack.append(command)

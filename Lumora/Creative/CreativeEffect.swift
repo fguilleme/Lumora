@@ -362,10 +362,12 @@ struct CreativeEffect: Codable, Sendable, Equatable, Identifiable {
     var monochromatic = true
     var seed: UInt32 = 137
     var importedXMP: XMPPresetSnapshot?
+    /// Old documents keep their original texture and film response.
+    var lookVersion = 2
 
     init(_ kind: CreativeEffectKind, maskID: UUID? = nil) { self.kind = kind; self.maskID = maskID }
     private enum CodingKeys: String, CodingKey {
-        case id, kind, enabled, opacity, maskID, parameters, monochromatic, seed, importedXMP
+        case id, kind, enabled, opacity, maskID, parameters, monochromatic, seed, importedXMP, lookVersion
     }
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -378,6 +380,7 @@ struct CreativeEffect: Codable, Sendable, Equatable, Identifiable {
         monochromatic = try values.decodeIfPresent(Bool.self, forKey: .monochromatic) ?? true
         seed = try values.decodeIfPresent(UInt32.self, forKey: .seed) ?? 137
         importedXMP = try values.decodeIfPresent(XMPPresetSnapshot.self, forKey: .importedXMP)
+        lookVersion = try values.decodeIfPresent(Int.self, forKey: .lookVersion) ?? 1
         self = validated
     }
     subscript(_ key: String) -> Double {
@@ -428,12 +431,14 @@ struct FilmGrainSettings: Sendable, Codable, Equatable {
     var monochromatic = true
     var chromaAmount = 15.0
     var seed: UInt32 = 137
+    var lookVersion: Int? = 1
     init() {}
     init(effect: CreativeEffect) {
         amount = effect["amount"]; size = effect["size"]; hardness = effect["hardness"]
         irregularity = effect["irregularity"]; clumping = effect["clumping"]; softness = effect["softness"]
         shadowAmount = effect["shadowAmount"]; midtoneAmount = effect["midtoneAmount"]; highlightAmount = effect["highlightAmount"]
         monochromatic = effect.monochromatic; chromaAmount = effect["chromaAmount"]; seed = effect.seed
+        lookVersion = effect.lookVersion
     }
     var validated: Self {
         var effect = CreativeEffect(.grain)
@@ -442,6 +447,7 @@ struct FilmGrainSettings: Sendable, Codable, Equatable {
                              ("shadowAmount", shadowAmount), ("midtoneAmount", midtoneAmount),
                              ("highlightAmount", highlightAmount), ("chromaAmount", chromaAmount)] { effect[key] = value }
         effect.monochromatic = monochromatic; effect.seed = seed
+        effect.lookVersion = lookVersion ?? 1
         return Self(effect: effect)
     }
 }
@@ -453,6 +459,7 @@ enum FilmGrainProfile: String, CaseIterable, Identifiable {
     func applying(to effect: CreativeEffect) -> CreativeEffect {
         var value = effect
         let index = Double(Self.allCases.firstIndex(of: self)!)
+        value["amount"] = 22 + index * 12
         value["size"] = 12 + index * 15; value["hardness"] = 25 + index * 11
         value["irregularity"] = 25 + index * 12; value["clumping"] = 10 + index * 14
         value["softness"] = 35 - index * 5
@@ -476,6 +483,7 @@ struct CreativeFXPreset: Identifiable {
         var result = effect
         result.parameters = parameters
         result.monochromatic = monochromatic
+        result.lookVersion = 2
         return result.validated
     }
 
@@ -500,6 +508,7 @@ struct CreativeFXPreset: Identifiable {
     /// documents and explicitly selected presets keep their stored parameters.
     static func initialEffect(for kind: CreativeEffectKind) -> CreativeEffect {
         let startingLook: [CreativeEffectKind: String] = [
+            .grain: "Classic 400",
             .tonalContrast: "Landscape Definition",
             .detailExtractor: "Landscape Detail",
             .bleachBypass: "Classic Bypass",
@@ -519,6 +528,7 @@ struct CreativeFXPreset: Identifiable {
         let starting = initialEffect(for: effect.kind)
         effect.parameters = starting.parameters
         effect.monochromatic = starting.monochromatic
+        effect.lookVersion = starting.lookVersion
         effect.opacity = 100
     }
 

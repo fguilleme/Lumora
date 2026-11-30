@@ -5,6 +5,7 @@ enum AdjustmentSection: String, CaseIterable, Codable, Sendable {
     case light = "Light", color = "Color", curves = "Curves", colorTools = "Color Tools"
     case effects = "Effects", detail = "Detail", creative = "Creative", beauty = "Beauty"
     case depthLens = "Depth Lens", lighting = "Lighting", optics = "Optics", geometry = "Geometry", masks = "Masks"
+    case repair = "Smart Eraser"
 
     var supportsEyeToggle: Bool { self != .lighting && self != .depthLens }
 }
@@ -52,6 +53,7 @@ extension EditState {
             detail.blur = blur
         case .creative: creative = CreativeEffectStack()
         case .beauty: beauty = BeautyState()
+        case .repair: repairs = []
         case .depthLens, .lighting: break
         case .optics:
             optics = OpticsSettings()
@@ -73,6 +75,7 @@ extension EditState {
         case .detail: detail.hasDetailAdjustments
         case .creative: !creative.effects.isEmpty
         case .beauty: beauty != BeautyState()
+        case .repair: !repairs.isEmpty
         case .depthLens: (depthLens ?? DepthLensSettings()) != DepthLensSettings()
         case .lighting: (depthLighting ?? DepthLightingSettings()) != DepthLightingSettings()
         case .optics: optics != OpticsSettings()

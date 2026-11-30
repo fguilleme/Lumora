@@ -109,6 +109,26 @@ struct HealingGeometry {
       inverse, CGPoint(x: p.x * outputSize.width, y: (1 - p.y) * outputSize.height))
     return .init(x: q.x / inputSize.width, y: 1 - q.y / inputSize.height)
   }
+  /// Convert an on-screen brush diameter to canonical pixels, including crop,
+  /// rotation, perspective and the canvas zoom. Existing repairs stay anchored.
+  func brushRadius(diameter: Double, at visible: MaskPoint, viewport: CGSize) -> Double {
+    let scale = screenScale(at: canonical(visible), viewport: viewport)
+    guard scale > 0 else { return 0.05 }
+    return min(0.5, max(0.001, diameter / (2 * scale * min(inputSize.width, inputSize.height))))
+  }
+  func brushDiameter(radius: Double, at point: MaskPoint, viewport: CGSize) -> Double {
+    2 * radius * min(inputSize.width, inputSize.height) * screenScale(at: point, viewport: viewport)
+  }
+  private func screenScale(at point: MaskPoint, viewport: CGSize) -> Double {
+    guard inputSize.width > 0, inputSize.height > 0, viewport.width > 0, viewport.height > 0 else { return 0 }
+    let center = display(point)
+    let x = display(.init(x: point.x + 1 / inputSize.width, y: point.y))
+    let y = display(.init(x: point.x, y: point.y + 1 / inputSize.height))
+    let xx = (x.x-center.x)*viewport.width, xy = (x.y-center.y)*viewport.height
+    let yx = (y.x-center.x)*viewport.width, yy = (y.y-center.y)*viewport.height
+    let scale = sqrt(abs(xx*yy-xy*yx))
+    return scale.isFinite ? scale : 0
+  }
   static private func apply(_ m: [Double], _ p: CGPoint) -> CGPoint {
     let z = m[6] * p.x + m[7] * p.y + m[8]
     return CGPoint(x: (m[0] * p.x + m[1] * p.y + m[2]) / z, y: (m[3] * p.x + m[4] * p.y + m[5]) / z)

@@ -19,6 +19,7 @@ struct EditState: Codable, Sendable, Equatable {
     var effects = EffectsSettings()
     var detail = DetailSettings()
     var beauty = BeautyState()
+    var repairs: [ImageRepair] = []
     var depthLens: DepthLensSettings?
     var depthLighting: DepthLightingSettings?
     var optics = OpticsSettings()
@@ -49,6 +50,7 @@ struct EditState: Codable, Sendable, Equatable {
         case exposure, contrast, highlights, shadows, whites, blacks
         case temperature, tint, vibrance, saturation, curves, colorMixer, colorGrading, effects, detail, beauty, optics, geometry, masks, creative, coreImageAuto, depthLens, depthLighting
         case suspendedSections
+        case repairs
     }
 
     /// Additive migration: older documents have no curve or mixer keys.
@@ -78,6 +80,7 @@ struct EditState: Codable, Sendable, Equatable {
         depthLens = try values.decodeIfPresent(DepthLensSettings.self, forKey: .depthLens)
         depthLighting = try values.decodeIfPresent(DepthLightingSettings.self, forKey: .depthLighting)
         let sectionIDs = try values.decodeIfPresent([String].self, forKey: .suspendedSections) ?? []
+        repairs = try values.decodeIfPresent([ImageRepair].self, forKey: .repairs) ?? []
         suspendedSections = Set(sectionIDs.compactMap(AdjustmentSection.init(rawValue:)))
         // Earlier versions could suspend these tabs separately from their native switches.
         if suspendedSections.remove(.depthLens) != nil { depthLens?.enabled = false }

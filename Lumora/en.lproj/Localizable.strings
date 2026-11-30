@@ -1471,6 +1471,28 @@
 "Enable tab effect" = "Enable tab effect";
 "Suspend tab effect" = "Suspend tab effect";
 "Toggle tab effect" = "Toggle tab effect";
+"Smart Eraser" = "Eraser";
+"Preset amount" = "Preset amount";
+"Adjust preset amount" = "Adjust preset amount";
+"Crop and mask shapes are applied at full strength." = "Crop and mask shapes are applied at full strength.";
+"Tap an object to remove it. Adjust the area or move the source if needed." = "Tap an object to remove it. Adjust the area or move the source if needed.";
+"No suitable source found. Try a smaller area." = "No suitable source found. Try a smaller area.";
+"Download the offline repair model to reconstruct this area." = "Download the offline repair model to reconstruct this area.";
+"The repair model download could not be verified. Please try again." = "The repair model download could not be verified. Please try again.";
+"The repair model could not reconstruct this area." = "The repair model could not reconstruct this area.";
+"Download offline repair model · 217 MB" = "Download offline repair model · 217 MB";
+"Small areas use a local source. Larger areas use the offline reconstruction model." = "Small areas use a local source. Larger areas use the offline reconstruction model.";
+"Downloading and preparing repair model…" = "Downloading and preparing repair model…";
+"Offline reconstruction" = "Offline reconstruction";
+"Local source" = "Local source";
+"Reconstruct area" = "Reconstruct area";
+"Remove objects with local or offline reconstruction" = "Remove objects with local or offline reconstruction";
+"Tap an object to remove it. Small areas use a local source; larger areas are reconstructed on the device. Download the model once to enable reconstruction." = "Tap an object to remove it. Small areas use a local source; larger areas are reconstructed on the device. Download the model once to enable reconstruction.";
+"Use Size before tapping, then Edit correction area to paint the shape. The method is selected automatically from the area and source match." = "Use Size before tapping, then Edit correction area to paint the shape. The method is selected automatically from the area and source match.";
+"The LaMa model is downloaded once. Photos stay on the device. Reconstruction uses the surrounding image and may need a smaller area on complex scenes." = "The LaMa model is downloaded once. Photos stay on the device. Reconstruction uses the surrounding image and may need a smaller area on complex scenes.";
+"Corrections are saved separately from the original and can be removed or undone." = "Corrections are saved separately from the original and can be removed or undone.";
+"Hold Apply to reveal a percentage, then drag the ruler to adjust the preset from the photo's previous settings. Crop and mask shapes are applied at full strength." = "Hold Apply to reveal a percentage, then drag the ruler to adjust the preset from the photo's previous settings. Crop and mask shapes are applied at full strength.";
+"LaMa by Roman Suvorov and contributors, converted to Core ML by Daisuke Majima (john-rocky). Downloaded from mlboydaisuke/LaMa-CoreML under Apache License 2.0. The complete license is included with Lumora." = "LaMa by Roman Suvorov and contributors, converted to Core ML by Daisuke Majima (john-rocky). Downloaded from mlboydaisuke/LaMa-CoreML under Apache License 2.0. The complete license is included with Lumora.";
 "Color Grading" = "Color Grading";
 "Softens the photo or the selected mask. Zero leaves the image unchanged." = "Softens the photo or the selected mask. Zero leaves the image unchanged.";
 
@@ -1495,3 +1517,5 @@
 "The photo could not be saved to Photos. Your exported file is still available." = "The photo could not be saved to Photos. Your exported file is still available.";
 "Save to Photos below, or use Share to save the file to Files or another destination before closing this screen." = "Save to Photos below, or use Share to save the file to Files or another destination before closing this screen.";
 "While adjusting a selected radial or linear mask in Light, Color, Curves, Color Tools, Effects, or Detail, its handles briefly appear without the red overlay. Tap the photo to show them again, then drag a handle to move or reshape the mask. They stay visible during the drag and fade after a few seconds. Other mask types keep their controls in Masks." = "While adjusting a selected radial or linear mask in Light, Color, Curves, Color Tools, Effects, or Detail, its handles briefly appear without the red overlay. Tap the photo to show them again, then drag a handle to move or reshape the mask. They stay visible during the drag and fade after a few seconds. Other mask types keep their controls in Masks.";
+
+"Reduce the number of creative effects before adjusting this preset's amount." = "Reduce the number of creative effects before adjusting this preset's amount.";

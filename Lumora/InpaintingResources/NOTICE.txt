@@ -1,0 +1,9 @@
+LaMa — Resolution-robust Large Mask Inpainting with Fourier Convolutions
+Roman Suvorov and contributors
+Original project and weights https://github.com/advimman/lama
+Core ML conversion by Daisuke Majima (john-rocky)
+Conversion https://github.com/john-rocky/CoreML-Models
+Model distribution https://huggingface.co/mlboydaisuke/LaMa-CoreML
+Pinned revision 5ed76e3799ab4cad31381750d29880c267477e18
+License Apache License 2.0, supplied in LICENSE.txt.
+Model weights are downloaded on demand and remain on the device.

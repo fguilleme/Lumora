@@ -75,6 +75,40 @@ final class EditorSession {
     var healingPaintZone = false
     var healingEraseZone = false
     var healingBrushRadius = 0.006
+    var eraserBrushDiameter = 44.0
+    var healingViewportSize = CGSize.zero
+    func healingDiameter(_ correction: ManualBlemishCorrection) -> Double {
+        healingGeometry?.brushDiameter(radius: correction.targetRadius, at: correction.targetCenter,
+                                      viewport: healingViewportSize) ?? eraserBrushDiameter
+    }
+    func resizeEraser(_ id: UUID, diameter: Double) {
+        guard let correction = healingCorrections.first(where: { $0.id == id }), let map = healingGeometry else { return }
+        let radius = map.brushRadius(diameter: diameter, at: map.display(correction.targetCenter), viewport: healingViewportSize)
+        changeHealing(id) { $0.resizeTarget(to: radius) }
+    }
+    private(set) var healingGeneral = false
+    private(set) var downloadingRepairModel = false
+    private(set) var repairModelInstalled = InpaintingModelStore.isInstalled
+    var healingCorrections: [ManualBlemishCorrection] {
+        get { healingGeneral ? state.repairs.map(\.correction) : state.beauty.corrections }
+        set {
+            if healingGeneral {
+                state.repairs = newValue.map { correction in
+                    if var repair = state.repairs.first(where: { $0.id == correction.id }) {
+                        var comparable = repair.correction
+                        comparable.strength = correction.strength
+                        comparable.enabled = correction.enabled
+                        if comparable == correction {
+                            repair.correction = correction
+                            return repair
+                        }
+                    }
+                    return ImageRepair(correction: correction, usesInpainting:
+                        correction.manualSource != true && ImageRepair.needsInpainting(correction))
+                }
+            } else { state.beauty.corrections = newValue }
+        }
+    }
     private var healingDrawing = false
     var selectedHealingID: UUID?
     private(set) var beautyAnalysisError: String?
@@ -86,10 +120,12 @@ final class EditorSession {
     @ObservationIgnored private var healingToken = 0
     @ObservationIgnored private var healingPreparedState: EditState?
     private var healingInputState: EditState {
-        var value = state; value.beauty = BeautyState(); return value
+        var value = state
+        if healingGeneral { value.repairs = [] } else { value.beauty = BeautyState() }
+        return value
     }
     var selectedHealing: ManualBlemishCorrection? {
-        state.beauty.corrections.first { $0.id == selectedHealingID }
+        healingCorrections.first { $0.id == selectedHealingID }
     }
     var healingGeometry: HealingGeometry? {
         guard let result else { return nil }
@@ -106,24 +142,33 @@ final class EditorSession {
         healingActive = false; healingPaintZone = false; healingDrawing = false; healingPreparing = false; healingAnalysis = nil
         selectedHealingID = nil; healingCandidates = []; healingNotice = nil
     }
-    func toggleHealing() {
+    func toggleHealing(general: Bool = false) {
         if healingActive { closeHealing(); return }
         guard let sourceURL, let id = document?.id else { return }
+        healingGeneral = general
         healingActive = true; showingOriginal = false; healingPreparing = true
-        selectedHealingID = state.beauty.corrections.last?.id
+        selectedHealingID = healingCorrections.last?.id
         healingToken &+= 1; let token = healingToken, snapshot = state
         let inputSnapshot = healingInputState
         healingTask = Task {
-            defer { if token == healingToken { healingPreparing = false } }
+            defer {
+                if token == healingToken {
+                    healingPreparing = false
+                    if general { refreshGeneratedRepair() }
+                }
+            }
             do {
-                let data = try await engine.prepareManualHealing(url: sourceURL, state: snapshot)
+                let data = general ? try await engine.prepareImageRepair(url: sourceURL, state: snapshot)
+                    : try await engine.prepareManualHealing(url: sourceURL, state: snapshot)
                 guard !Task.isCancelled, healingActive, token == healingToken, document?.id == id,
                       healingInputState == inputSnapshot else { return }
                 healingPreparedState = inputSnapshot
                 healingAnalysis = data
-                if data.faceWidthFraction == 0 { healingNotice = String(localized: "No face detected") }
+                if !general && data.faceWidthFraction == 0 { healingNotice = String(localized: "No face detected") }
             } catch is CancellationError {} catch {
-                if token == healingToken { healingNotice = String(localized: "Face analysis unavailable") }
+                if token == healingToken {
+                    healingNotice = general ? error.localizedDescription : String(localized: "Face analysis unavailable")
+                }
             }
         }
     }
@@ -131,32 +176,52 @@ final class EditorSession {
         guard let map = healingGeometry, !healingPreparing, let id = document?.id else { return }
         let point = map.canonical(visible)
         guard (0...1).contains(point.x), (0...1).contains(point.y) else { return }
-        let existing = state.beauty.corrections
+        let existing = healingCorrections
         if let hit = existing.reversed().first(where: {
             hypot((point.x-$0.targetCenter.x)*map.inputSize.width,(point.y-$0.targetCenter.y)*map.inputSize.height)
                 <= $0.targetRadius*min(map.inputSize.width,map.inputSize.height)*1.4
         }) { selectedHealingID = hit.id; return }
         guard let data = healingAnalysis else { return }
         guard healingPreparedState == healingInputState else {
-            closeHealing(); toggleHealing(); return
+            let general = healingGeneral
+            closeHealing(); toggleHealing(general: general); return
         }
         healingPreparing = true; healingNotice = nil
         healingToken &+= 1; let token = healingToken, snapshot = state
+        let general = healingGeneral
+        let radius = general ? map.brushRadius(diameter: eraserBrushDiameter, at: visible, viewport: healingViewportSize) : healingBrushRadius
         healingTask = Task {
             defer { if token == healingToken { healingPreparing = false } }
             do {
-                let worker = Task.detached { try data.propose(at: point, existing: existing) }
+                let worker = Task.detached {
+                    general ? try data.proposeRepair(at: point, radius: radius, existing: existing)
+                        : try data.propose(at: point, existing: existing)
+                }
                 let proposal = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
                 guard !Task.isCancelled, token == healingToken, healingActive, document?.id == id,
                       state == snapshot else { return }
                 guard let proposal else {
-                    healingNotice = String(localized: "No safe skin source here. Try a nearby skin area."); return
+                    healingNotice = general ? String(localized: "No suitable source found. Try a smaller area.")
+                        : String(localized: "No safe skin source here. Try a nearby skin area.")
+                    return
+                }
+                var repair: ImageRepair?
+                if general {
+                    let needsModel = ImageRepair.needsInpainting(proposal.correction) || proposal.correction.confidence < 0.35
+                    if needsModel {
+                        guard let sourceURL else { return }
+                        repair = try await engine.generateRepair(url: sourceURL, state: snapshot, correction: proposal.correction)
+                    } else { repair = ImageRepair(correction: proposal.correction) }
+                    guard !Task.isCancelled, token == healingToken, document?.id == id, state == snapshot else { return }
                 }
                 finishInteraction(); history.begin(String(localized: "Correction"), state: state)
-                state.beauty.corrections.append(proposal.correction)
+                if let repair { state.repairs.append(repair) }
+                else { state.beauty.corrections.append(proposal.correction) }
                 selectedHealingID = proposal.correction.id; healingCandidates = proposal.candidates
                 history.commit(state); persist(); requestRender(.high)
-            } catch is CancellationError {} catch { self.error = error.localizedDescription }
+            } catch is CancellationError {} catch {
+                if token == healingToken { healingNotice = error.localizedDescription }
+            }
         }
     }
     func moveHealing(_ id: UUID, source: Bool, visible: MaskPoint) {
@@ -167,10 +232,12 @@ final class EditorSession {
         }
     }
     func changeHealing(_ id: UUID, update: (inout ManualBlemishCorrection) -> Void) {
-        guard let index = state.beauty.corrections.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = healingCorrections.firstIndex(where: { $0.id == id }) else { return }
         if !interacting { history.begin(String(localized: "Correction"), state: state) }
-        update(&state.beauty.corrections[index])
-        state.beauty.corrections[index] = state.beauty.corrections[index].validated
+        var corrections = healingCorrections
+        update(&corrections[index])
+        corrections[index] = corrections[index].validated
+        healingCorrections = corrections
         requestRender(interacting ? .interactive : .high)
         if !interacting { history.commit(state); persist() }
     }
@@ -178,12 +245,14 @@ final class EditorSession {
         guard healingActive, healingPaintZone, let map=healingGeometry, let c=selectedHealing else {return}
         let point=map.canonical(visible)
         guard (0...1).contains(point.x), (0...1).contains(point.y) else {return}
+        let radius = healingGeneral ? map.brushRadius(diameter: eraserBrushDiameter, at: visible,
+                                                     viewport: healingViewportSize) : healingBrushRadius
         if !healingDrawing {
             guard (c.targetStrokes?.count ?? 0)<128 else {return}
             beginInteraction(String(localized:"Target area"));healingDrawing=true
             changeHealing(c.id) { value in
                 if value.targetStrokes == nil {value.targetStrokes=[]}
-                value.targetStrokes?.append(.init(points:[point],radius:healingBrushRadius,erase:healingEraseZone))
+                value.targetStrokes?.append(.init(points:[point],radius:radius,erase:healingEraseZone))
             }
         } else {
             changeHealing(c.id) { value in
@@ -191,19 +260,64 @@ final class EditorSession {
                       let last=value.targetStrokes?[index].points.last,
                       (value.targetStrokes?[index].points.count ?? 0)<4096 else {return}
                 let distance=hypot((point.x-last.x)*map.inputSize.width,(point.y-last.y)*map.inputSize.height)
-                if distance>max(0.5,healingBrushRadius*min(map.inputSize.width,map.inputSize.height)*0.15) {
+                if distance>max(0.5,radius*min(map.inputSize.width,map.inputSize.height)*0.15) {
                     value.targetStrokes?[index].points.append(point)
                 }
             }
         }
     }
-    func endHealingStroke() {healingDrawing=false;finishInteraction()}
+    func endHealingStroke() {
+        healingDrawing = false
+        finishInteraction()
+        refreshGeneratedRepair()
+    }
     func deleteHealing(all: Bool = false) {
         healingDrawing=false; healingPaintZone=false
         finishInteraction(); history.begin(String(localized: "Delete correction"), state: state)
-        if all { state.beauty.corrections = [] }
-        else { state.beauty.corrections.removeAll { $0.id == selectedHealingID } }
+        if all { healingCorrections = [] }
+        else { healingCorrections.removeAll { $0.id == selectedHealingID } }
         selectedHealingID = nil; history.commit(state); persist(); requestRender(.high)
+    }
+
+    func downloadRepairModel() {
+        guard !downloadingRepairModel else { return }
+        downloadingRepairModel = true
+        Task {
+            defer { downloadingRepairModel = false }
+            do {
+                _ = try await InpaintingModelStore.shared.install()
+                repairModelInstalled = true
+                healingNotice = nil
+                refreshGeneratedRepair()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    func refreshGeneratedRepair() {
+        guard healingGeneral, !healingPreparing, let correction = selectedHealing, let sourceURL,
+              let repair = state.repairs.first(where: { $0.id == correction.id }),
+              repair.usesInpainting, repair.patchPNG == nil else { return }
+        healingPreparing = true
+        healingToken &+= 1
+        let token = healingToken, snapshot = state, documentID = document?.id
+        healingTask = Task {
+            defer { if token == healingToken { healingPreparing = false } }
+            do {
+                let generated = try await engine.generateRepair(url: sourceURL, state: snapshot, correction: correction)
+                guard token == healingToken, !Task.isCancelled, document?.id == documentID, state == snapshot,
+                      let index = state.repairs.firstIndex(where: { $0.id == correction.id }) else { return }
+                state.repairs[index] = generated
+                history.completeDerivedResult(from: snapshot, to: state)
+                persist(); requestRender(.high)
+            } catch is CancellationError { } catch {
+                if token == healingToken { healingNotice = error.localizedDescription }
+            }
+        }
+    }
+
+    func finishHealingInteraction() {
+        finishInteraction()
+        refreshGeneratedRepair()
     }
 
     private(set) var libraryDocuments: [LibraryDocument] = []
@@ -875,7 +989,48 @@ final class EditorSession {
         requestRender(interacting ? .interactive : .high)
         if !interacting { history.commit(state); persist() }
     }
+    private var amountPresetID: UUID?
+    @ObservationIgnored private var presetDocumentID: UUID?
+    @ObservationIgnored private var presetMaskID: UUID?
+    var adjustablePresetID: UUID? {
+        presetDocumentID == document?.id && presetMaskID == selectedMaskID && presetLastState == state ? amountPresetID : nil
+    }
+    private(set) var presetPercent = 100.0
+    @ObservationIgnored private var presetBefore: EditState?
+    @ObservationIgnored private var presetAfter: EditState?
+    @ObservationIgnored private var presetLastState: EditState?
+
+    func preparePresetAmount(_ preset: Preset) {
+        if adjustablePresetID == preset.id, presetLastState == state { return }
+        guard PresetIntensity.canBlend(state, preset.applying(to: state)) else {
+            error = String(localized: "Reduce the number of creative effects before adjusting this preset's amount.")
+            return
+        }
+        anchorLegacyMasks()
+        let before = state
+        applyPreset(preset)
+        presetBefore = before
+        presetAfter = state
+        presetLastState = state
+        amountPresetID = preset.id
+        presetDocumentID = document?.id
+        presetMaskID = selectedMaskID
+        presetPercent = 100
+    }
+    func setPresetPercent(_ percent: Double) {
+        guard adjustablePresetID != nil, let before = presetBefore, let after = presetAfter else { return }
+        if !interacting { history.begin(String(localized: "Preset amount"), state: state) }
+        presetPercent = min(100, max(0, percent))
+        state = PresetIntensity.state(from: before, to: after, percent: presetPercent)
+        presetLastState = state
+        selectFirstMaskIfNeeded()
+        presetMaskID = selectedMaskID
+        requestRender(interacting ? .interactive : .high)
+        if !interacting { history.commit(state); persist() }
+    }
     func applyPreset(_ preset: Preset) {
+        amountPresetID = nil
+        presetBefore = nil; presetAfter = nil; presetLastState = nil
         finishInteraction(); history.begin("Preset · \(preset.name)", state: state)
         if let index = selectedMaskIndex, !preset.sections.contains(.masks) {
             let applied = preset.applying(to: state.masks[index].adjustments.editState)

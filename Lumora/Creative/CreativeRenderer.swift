@@ -306,9 +306,9 @@ enum FilmGrainEngine {
     }
     [[ stitchable ]] float4 filmGrain(coreimage::sample_t pixel, float4 frame, float amount, float size, float hardness,
                           float irregularity, float clump, float softness, float3 response,
-                          float chroma, float seed, coreimage::destination dest) {
+                          float chroma, float seed, float lookVersion, coreimage::destination dest) {
         float4 c=unpremultiply(pixel);
-        float cell=0.7+size*5.3;
+        float cell=lookVersion>=2.0 ? 1.2+size*12.0 : 0.7+size*5.3;
         float step=3000.0/max(frame.z,frame.w)/cell;
         float2 p=(dest.coord()-frame.xy)*step;
         float footprint=step*(0.55+softness*1.5);
@@ -319,7 +319,7 @@ enum FilmGrainEngine {
         float y=clamp(dot(perceptual,float3(0.2126,0.7152,0.0722)),0.0,1.0);
         float s=1.0-smoothstep(0.1,0.5,y); float h=smoothstep(0.5,0.95,y);
         float weight=dot(float3(s,1.0-s-h,h),response);
-        float strength=amount*0.16*weight;
+        float strength=amount*(lookVersion>=2.0 ? 0.48 : 0.16)*weight;
         float3 delta=float3(n);
         float tint=structure(p+float2(53.0,17.0),seed+83.0,irregularity,clump,footprint);
         delta+=chroma*0.25*tint*float3(0.65,-0.25,0.55);
@@ -338,7 +338,8 @@ enum FilmGrainEngine {
             CIVector(x: r.minX, y: r.minY, z: r.width, w: r.height),
             s.amount/100, s.size/100, s.hardness/100, s.irregularity/100, s.clumping/100, s.softness/100,
             CIVector(x: s.shadowAmount/100, y: s.midtoneAmount/100, z: s.highlightAmount/100),
-            s.monochromatic ? 0 : s.chromaAmount/100, Double(s.seed % 1_000_003)]) else { throw PhotoError.renderFailed }
+            s.monochromatic ? 0 : s.chromaAmount/100, Double(s.seed % 1_000_003),
+            Double(s.lookVersion ?? 1)]) else { throw PhotoError.renderFailed }
         return output
     }
 }

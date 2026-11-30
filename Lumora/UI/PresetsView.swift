@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PresetsView: View {
+    let session: EditorSession
     @Bindable var controller: PresetController
     let state: EditState
     let onApply: (Preset) -> Void
@@ -14,6 +15,8 @@ struct PresetsView: View {
     @State private var showingExporter = false
     @State private var exportDocument: PresetFileDocument?
     @State private var exportName = "Lumora Preset"
+    @State private var amountPresetID: UUID?
+    @State private var amountParameterID = "preset-amount"
 
     var body: some View {
         ScrollView {
@@ -90,14 +93,47 @@ struct PresetsView: View {
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer()
-            Button("Apply") { onApply(preset) }
+            Button("Apply") { amountPresetID = nil; onApply(preset) }
                 .buttonStyle(.borderedProminent).accessibilityIdentifier("preset-apply-\(preset.id)")
+                .highPriorityGesture(
+                    LongPressGesture(minimumDuration: 0.45)
+                        .exclusively(before: TapGesture())
+                        .onEnded { gesture in
+                            switch gesture {
+                            case .first(true):
+                                session.preparePresetAmount(preset)
+                                amountPresetID = preset.id
+                            case .second:
+                                amountPresetID = nil
+                                onApply(preset)
+                            default: break
+                            }
+                        }
+                )
+                .accessibilityAction(named: Text("Adjust preset amount")) {
+                    session.preparePresetAmount(preset)
+                    amountPresetID = preset.id
+                }
             Menu {
                 Button("Rename", systemImage: "pencil") { renamePreset = preset; renameName = preset.name }
                 Button("Export", systemImage: "square.and.arrow.up") { prepareExport(preset) }
                 Button("Delete", systemImage: "trash", role: .destructive) { Task { await controller.delete(preset) } }
             } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }
                 .accessibilityLabel("Options for \(preset.name)")
+        }
+        if amountPresetID == preset.id && session.adjustablePresetID == preset.id {
+            LinearAdjustmentControl(parameters: [
+                LinearAdjustmentParameter(id: "preset-amount", title: String(localized: "Preset amount"),
+                    value: session.presetPercent, range: 0...100, step: 1, precision: 0, unit: " %", resetValue: 100)
+            ], selectedID: $amountParameterID,
+                onBegin: { session.beginInteraction($0.title) },
+                onChange: { _, value in session.setPresetPercent(value) },
+                onEnd: session.finishInteraction,
+                onReset: { _ in session.setPresetPercent(100) })
+            if preset.sections.contains(.geometry) || preset.sections.contains(.masks) {
+                Text("Crop and mask shapes are applied at full strength.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         if let report = preset.xmpImport {
             DisclosureGroup("XMP import details") {

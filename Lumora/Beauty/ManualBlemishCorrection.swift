@@ -16,6 +16,7 @@ struct ManualBlemishCorrection: Codable, Sendable, Equatable, Identifiable {
   // Optional fields preserve decoding of all version-1 circular documents.
   var targetStrokes: [HealingTargetStroke]?
   var manualSource: Bool?
+  var generalRepair: Bool?
   mutating func moveTarget(to point: MaskPoint) {
     let dx=point.x-targetCenter.x, dy=point.y-targetCenter.y
     targetStrokes = targetStrokes?.map { stroke in
@@ -38,12 +39,13 @@ struct ManualBlemishCorrection: Codable, Sendable, Equatable, Identifiable {
     }
     s.targetCenter = targetCenter.validated
     s.sourceCenter = sourceCenter.validated
-    s.targetRadius = bound(targetRadius, 0.001, 0.05)
+    let maximumRadius = generalRepair == true ? 0.5 : 0.05
+    s.targetRadius = bound(targetRadius, 0.001, maximumRadius)
     s.feather = bound(feather, 0.15, 0.9)
     s.strength = bound(strength, 0, 100)
     s.confidence = bound(confidence, 0, 1)
     s.faceWidthFraction = bound(faceWidthFraction, 0.01, 1)
-    s.targetStrokes=targetStrokes?.prefix(128).map(\.validated)
+    s.targetStrokes=targetStrokes?.prefix(128).map { $0.validated(maximumRadius: maximumRadius) }
     if s.targetStrokes != nil || s.manualSource != nil { s.version=max(2,s.version) }
     return s
   }
@@ -56,7 +58,10 @@ struct HealingTargetStroke: Codable, Sendable, Equatable {
   var radius: Double
   var erase: Bool
   var validated: Self {
+    validated(maximumRadius: 0.05)
+  }
+  func validated(maximumRadius: Double) -> Self {
     .init(points:Array(points.prefix(4096)).map(\.validated),
-      radius:radius.isFinite ? min(0.05,max(0.001,radius)) : 0.005,erase:erase)
+      radius:radius.isFinite ? min(maximumRadius,max(0.001,radius)) : 0.005,erase:erase)
   }
 }

@@ -23,8 +23,10 @@ struct PhotoCanvas: View {
     var onHealingPaint: (MaskPoint) -> Void = { _ in }
     var onHealingPaintEnd: () -> Void = {}
     var healingCorrections: [ManualBlemishCorrection] = []
+    var healingHiddenSources: Set<UUID> = []
     var healingSelectedID: UUID?
     var healingGeometry: HealingGeometry?
+    var onHealingViewport: (CGSize) -> Void = { _ in }
     var onHealingTap: (MaskPoint) -> Void = { _ in }
     var onHealingSelect: (UUID) -> Void = { _ in }
     var onHealingBegin: () -> Void = {}
@@ -279,7 +281,7 @@ struct PhotoCanvas: View {
                 }
                 .overlay {
                     if healingActive, let map = healingGeometry, !showingOriginal {
-                        HealingGuides(corrections: healingCorrections, selected: healingSelectedID,
+                        HealingGuides(corrections: healingCorrections, selected: healingSelectedID, hiddenSources: healingHiddenSources,
                             map: map, rect: sampledImageRect(viewSize: geometry.size,
                                 imageSize: CGSize(width: result.image.width, height: result.image.height),
                                 displayScale: displayScale, displayOffset: displayOffset),
@@ -378,6 +380,11 @@ struct PhotoCanvas: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .coordinateSpace(name: LightingRigOverlay.coordinateSpace)
+            .onChange(of: sampledImageRect(viewSize: geometry.size,
+                imageSize: CGSize(width: result.image.width, height: result.image.height),
+                displayScale: displayScale, displayOffset: displayOffset).size, initial: true) { _, size in
+                    onHealingViewport(size)
+                }
             .contentShape(Rectangle())
             .gesture(MagnifyGesture().updating($magnification) { value, state, _ in if !healingPaintZone { state = value.magnification } }
                 .onEnded { value in

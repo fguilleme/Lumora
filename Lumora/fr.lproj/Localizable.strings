@@ -1477,6 +1477,28 @@
 "Enable tab effect" = "Activer l’effet de l’onglet";
 "Suspend tab effect" = "Suspendre l’effet de l’onglet";
 "Toggle tab effect" = "Activer ou suspendre l’effet de l’onglet";
+"Smart Eraser" = "Gomme";
+"Preset amount" = "Intensité du préréglage";
+"Adjust preset amount" = "Ajuster l’intensité du préréglage";
+"Crop and mask shapes are applied at full strength." = "Le cadrage et la forme des masques sont appliqués intégralement.";
+"Tap an object to remove it. Adjust the area or move the source if needed." = "Touchez un objet pour le retirer. Ajustez la zone ou déplacez la source si nécessaire.";
+"No suitable source found. Try a smaller area." = "Aucune source adaptée trouvée. Essayez une zone plus petite.";
+"Download the offline repair model to reconstruct this area." = "Téléchargez le modèle de retouche hors ligne pour reconstruire cette zone.";
+"The repair model download could not be verified. Please try again." = "Le téléchargement du modèle de retouche n’a pas pu être vérifié. Réessayez.";
+"The repair model could not reconstruct this area." = "Le modèle de retouche n’a pas pu reconstruire cette zone.";
+"Download offline repair model · 217 MB" = "Télécharger le modèle de retouche hors ligne · 217 Mo";
+"Small areas use a local source. Larger areas use the offline reconstruction model." = "Les petites zones utilisent une source locale. Les zones plus grandes utilisent le modèle de reconstruction hors ligne.";
+"Downloading and preparing repair model…" = "Téléchargement et préparation du modèle de retouche…";
+"Offline reconstruction" = "Reconstruction hors ligne";
+"Local source" = "Source locale";
+"Reconstruct area" = "Reconstruire la zone";
+"Remove objects with local or offline reconstruction" = "Retirer des objets par correction locale ou reconstruction hors ligne";
+"Tap an object to remove it. Small areas use a local source; larger areas are reconstructed on the device. Download the model once to enable reconstruction." = "Touchez un objet pour le retirer. Les petites zones utilisent une source locale, les zones plus grandes sont reconstruites sur l’appareil. Téléchargez le modèle une fois pour activer la reconstruction.";
+"Use Size before tapping, then Edit correction area to paint the shape. The method is selected automatically from the area and source match." = "Réglez Taille avant de toucher la photo, puis utilisez Modifier la zone de correction pour en peindre la forme. La méthode est choisie automatiquement selon la zone et la correspondance de la source.";
+"The LaMa model is downloaded once. Photos stay on the device. Reconstruction uses the surrounding image and may need a smaller area on complex scenes." = "Le modèle LaMa est téléchargé une seule fois. Les photos restent sur l’appareil. La reconstruction utilise l’image environnante et peut nécessiter une zone plus petite sur les scènes complexes.";
+"Corrections are saved separately from the original and can be removed or undone." = "Les corrections sont enregistrées séparément de l’original et peuvent être supprimées ou annulées.";
+"Hold Apply to reveal a percentage, then drag the ruler to adjust the preset from the photo's previous settings. Crop and mask shapes are applied at full strength." = "Maintenez Appliquer pour afficher un pourcentage, puis faites glisser la molette pour doser le préréglage à partir des réglages précédents de la photo. Le cadrage et la forme des masques sont appliqués intégralement.";
+"LaMa by Roman Suvorov and contributors, converted to Core ML by Daisuke Majima (john-rocky). Downloaded from mlboydaisuke/LaMa-CoreML under Apache License 2.0. The complete license is included with Lumora." = "LaMa par Roman Suvorov et ses contributeurs, converti en Core ML par Daisuke Majima (john-rocky). Téléchargé depuis mlboydaisuke/LaMa-CoreML sous licence Apache 2.0. La licence complète est incluse dans Lumora.";
 "Color Grading" = "Coloration";
 "Softens the photo or the selected mask. Zero leaves the image unchanged." = "Adoucit la photo ou le masque sélectionné. Zéro conserve l’image inchangée.";
 
@@ -1503,3 +1525,5 @@
 "The photo could not be saved to Photos. Your exported file is still available." = "La photo n’a pas pu être enregistrée dans Photos. Votre fichier exporté reste disponible.";
 "Save to Photos below, or use Share to save the file to Files or another destination before closing this screen." = "Enregistrez dans Photos ci-dessous, ou utilisez Partager pour enregistrer le fichier dans Fichiers ou ailleurs avant de fermer cet écran.";
 "While adjusting a selected radial or linear mask in Light, Color, Curves, Color Tools, Effects, or Detail, its handles briefly appear without the red overlay. Tap the photo to show them again, then drag a handle to move or reshape the mask. They stay visible during the drag and fade after a few seconds. Other mask types keep their controls in Masks." = "Pendant le réglage d’un masque radial ou linéaire dans Lumière, Couleur, Courbes, Colorimétrie, Effets ou Détail, ses poignées apparaissent brièvement sans le voile rouge. Touchez la photo pour les réafficher, puis déplacez une poignée pour modifier le masque. Elles restent visibles pendant le geste, puis s’effacent après quelques secondes. Les autres types de masque gardent leurs contrôles dans Masques.";
+
+"Reduce the number of creative effects before adjusting this preset's amount." = "Réduisez le nombre d’effets créatifs avant de doser ce préréglage.";
