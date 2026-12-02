@@ -3,6 +3,7 @@ import CoreImage
 
 struct PhotoCanvas: View {
     let result: RenderResult
+    var comparisonImage: CGImage? = nil
     var clippingOverlay: CGImage? = nil
     var onClippingOverlayAppear: () -> Void = {}
     var diagnosticGeneration: Int? = nil
@@ -137,7 +138,7 @@ struct PhotoCanvas: View {
 
     private var standardCanvas: some View {
         GeometryReader { geometry in
-            let image = showingOriginal || pressing ? result.original : result.image
+            let image = showingOriginal || pressing ? (comparisonImage ?? result.original) : result.image
             let displayScale = min(6, max(1, zoom * magnification))
             let displayOffset = CGSize(width: offset.width + (zoom > 1 ? translation.width : 0),
                                        height: offset.height + (zoom > 1 ? translation.height : 0))

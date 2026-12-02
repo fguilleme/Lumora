@@ -13,6 +13,7 @@ struct EditorView: View {
     @State private var placingLightingSubject = true
     @State private var panel: Panel = .light
     @State private var controlsVisible = false
+    @State private var windowLandscape: Bool?
     @State private var tabScrollEdges = TabScrollEdges()
     @State private var geometryMode = GeometryEditorMode.crop
     @State private var cropContextImage: CGImage?
@@ -27,6 +28,7 @@ struct EditorView: View {
     @State private var showHeaderOptions = false
     @State private var exporter = ExportController()
     @State private var presetController = PresetController()
+    @State private var aiController = AIImageController()
     @State private var focusedAdjustmentID: String?
     @State private var selectedCreativeEffectID: UUID?
     @State private var selectedEffectParameter = EffectAdjustment.cinematicGlow.rawValue
@@ -45,7 +47,7 @@ struct EditorView: View {
     @State private var mixerCoverageImage: CGImage?
     private var mixerCoverageRequest: MixerCoverageRequest? {
         guard activeToolPanel == .colorTools, colorToolsMode == .mixer, mixerZonesVisible,
-              !session.state.suspendedSections.contains(.colorTools), let url = session.originalURL else { return nil }
+              !session.state.suspendedSections.contains(.colorTools), let url = session.editingURL else { return nil }
         if session.selectedMaskID != nil && session.state.suspendedSections.contains(.masks) { return nil }
         return MixerCoverageRequest(source: MixerCoverageSource(url: url, state: session.state, maskID: session.selectedMaskID),
                                     channel: mixerChannel)
@@ -86,7 +88,7 @@ struct EditorView: View {
         let bypassCreative: Bool
     }
     private var cropPreviewRequest: CropPreviewRequest? {
-        guard geometryToolsActive, geometryMode == .crop, let url = session.originalURL else { return nil }
+        guard geometryToolsActive, geometryMode == .crop, let url = session.editingURL else { return nil }
         var state = session.state
         state.geometry = state.geometry.withoutCrop
         return CropPreviewRequest(url: url, state: state, bypassCreative: session.bypassCreative)
@@ -137,12 +139,12 @@ struct EditorView: View {
               effect.kind == .darkenLightenCenter, effect.enabled, effect.opacity > 0 else { return nil }
         return DarkenLightenCenterSettings(effect: effect)
     }
-    var body: some View {
+    private var editorContent: some View {
         VStack(spacing: 0) {
             header.dimsDuringAdjustment()
             if let result = session.result {
                 GeometryReader { available in
-                    let landscape = available.size.width > available.size.height
+                    let landscape = windowLandscape ?? (available.size.width > available.size.height)
                     VStack(spacing: 0) {
                         if showsFullPage {
                             editorControls(result)
@@ -157,7 +159,7 @@ struct EditorView: View {
                                               direction: layoutDirection,
                                               portraitControlsHeight: portraitControlContentHeight + portraitPhotoInformationHeight,
                                               overlayOnly: !controlsVisible) {
-                PhotoCanvas(result: result, clippingOverlay: activeClippingOverlay(for: result.image),
+                PhotoCanvas(result: result, comparisonImage: session.comparisonImage, clippingOverlay: activeClippingOverlay(for: result.image),
                             onClippingOverlayAppear: {
                                 // Test-only accessibility counter: proves the photo overlay
                                 // appeared during an XCTest press without persisting UI state.
@@ -292,6 +294,14 @@ struct EditorView: View {
             }
         }
         .background(Color(red: 0.055, green: 0.065, blue: 0.07))
+    }
+
+    var body: some View {
+        editorContent
+        .background {
+            EditorWindowOrientationReader { windowLandscape = $0 }
+                .accessibilityHidden(true)
+        }
         .environment(\.adjustmentFocus,
                      AdjustmentFocusContext(activeID: focusedAdjustmentID,
                                             setActive: { focusedAdjustmentID = $0 }))
@@ -310,7 +320,7 @@ struct EditorView: View {
         .sheet(isPresented: $showLibrary) { LibraryView(session: session) }
         .fullScreenCover(isPresented: $showFullscreenPhoto) {
             if let result = session.result {
-                FullscreenPhotoView(image: session.showingOriginal ? result.original : result.image) {
+                FullscreenPhotoView(image: session.showingOriginal ? (session.comparisonImage ?? result.original) : result.image) {
                     showFullscreenPhoto = false
                 }
             }
@@ -394,6 +404,7 @@ struct EditorView: View {
             }
         }
         .onChange(of: session.document?.id) { _, _ in
+            aiController.documentChanged()
             session.closeHealing()
             curveEditMode = panel == .curve; curveEyedropper = false
             curveSelectedPoint = nil
@@ -432,16 +443,20 @@ struct EditorView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in session.memoryWarning() }
         .task(id: mixerCoverageRequest) {
-            mixerCoverageImage = nil
-            guard let request = mixerCoverageRequest else { return }
-            do {
-                let image = try await session.mixerCoverage(request)
-                try Task.checkCancellation()
-                if request == mixerCoverageRequest { mixerCoverageImage = image }
-            } catch is CancellationError { } catch { session.error = error.localizedDescription }
+            await updateMixerCoverage()
         }
         .onChange(of: activeToolPanel) { _, active in if active != .colorTools { mixerZonesVisible = false } }
         .onChange(of: colorToolsMode) { _, mode in if mode != .mixer { mixerZonesVisible = false } }
+    }
+
+    private func updateMixerCoverage() async {
+        mixerCoverageImage = nil
+        guard let request = mixerCoverageRequest else { return }
+        do {
+            let image = try await session.mixerCoverage(request)
+            try Task.checkCancellation()
+            if request == mixerCoverageRequest { mixerCoverageImage = image }
+        } catch is CancellationError { } catch { session.error = error.localizedDescription }
     }
 
     private func sourceFormat(_ result: RenderResult) -> String {
@@ -473,7 +488,7 @@ struct EditorView: View {
     }
 
     private var showsPhotoInformation: Bool {
-        ![Panel.creative, .repair, .depthLens, .lighting, .optics, .geometry, .masks, .presets, .exif, .help, .settings].contains(panel)
+        ![Panel.creative, .repair, .ai, .depthLens, .lighting, .optics, .geometry, .masks, .presets, .exif, .help, .settings].contains(panel)
     }
 
     private var portraitControlContentHeight: CGFloat {
@@ -818,6 +833,8 @@ struct EditorView: View {
                        onReset: session.resetBeauty)
         case .repair:
             SmartEraserView(session: session)
+        case .ai:
+            AIImageView(session: session, controller: aiController)
         case .optics:
             OpticsView(settings: session.state.optics, availability: result.optics, isRAW: result.isRAW,
                        onProfileChange: session.setProfileCorrection,
@@ -996,7 +1013,8 @@ struct EditorView: View {
 
     private func tabButton(_ item: Panel) -> some View {
         let selected = controlsVisible && panel == item
-        let modified = item.adjustmentSection.map { session.state.hasAdjustments(in: $0, includingMasks: true) } ?? false
+        let modified = item == .ai ? session.state.aiImage != nil
+            : item.adjustmentSection.map { session.state.hasAdjustments(in: $0, includingMasks: true) } ?? false
         let suspended = switch item {
         case .lighting: modified && session.state.depthLighting?.enabled == false
         case .depthLens: modified && session.state.depthLens?.enabled == false
@@ -1056,7 +1074,7 @@ struct EditorView: View {
     }
     private func selectPanel(_ item: Panel) {
         focusedAdjustmentID = nil
-        if item == .lighting || item == .depthLens || item == .optics || item == .geometry || item == .beauty || item == .repair || item == .exif { session.selectBaseLayer() }
+        if item == .lighting || item == .depthLens || item == .optics || item == .geometry || item == .beauty || item == .repair || item == .ai || item == .exif { session.selectBaseLayer() }
         else { session.finishInteraction() }
         panel = item
         controlsVisible = true

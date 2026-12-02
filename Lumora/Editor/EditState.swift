@@ -2,6 +2,7 @@ import Foundation
 
 /// Development instructions, never rendered pixels. Versioned independently of the original.
 struct EditState: Codable, Sendable, Equatable {
+    var aiImage: AIImageReference?
     var exposure: Double = 0
     var contrast: Double = 0
     var highlights: Double = 0
@@ -51,11 +52,13 @@ struct EditState: Codable, Sendable, Equatable {
         case temperature, tint, vibrance, saturation, curves, colorMixer, colorGrading, effects, detail, beauty, optics, geometry, masks, creative, coreImageAuto, depthLens, depthLighting
         case suspendedSections
         case repairs
+        case aiImage
     }
 
     /// Additive migration: older documents have no curve or mixer keys.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        aiImage = try values.decodeIfPresent(AIImageReference.self, forKey: .aiImage)
         exposure = try values.decodeIfPresent(Double.self, forKey: .exposure) ?? 0
         contrast = try values.decodeIfPresent(Double.self, forKey: .contrast) ?? 0
         highlights = try values.decodeIfPresent(Double.self, forKey: .highlights) ?? 0

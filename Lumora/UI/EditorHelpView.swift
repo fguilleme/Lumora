@@ -200,7 +200,7 @@ private struct HelpSection: Identifiable {
 }
 
 private enum EditorHelpTopic: String, CaseIterable, Identifiable {
-    case commonGestures, creative, light, color, curves, colorTools, effects, detail, depthLens, lighting, beauty, repair, optics, geometry, masks, presets, exif, settings, credits
+    case commonGestures, creative, light, color, curves, colorTools, effects, detail, depthLens, lighting, beauty, repair, ai, optics, geometry, masks, presets, exif, settings, credits
     var id: String { rawValue }
 
     var title: String {
@@ -217,6 +217,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .lighting: String(localized: "Lighting")
         case .beauty: String(localized: "Beauty")
         case .repair: String(localized: "Smart Eraser")
+        case .ai: String(localized: "AI")
         case .optics: String(localized: "Optics")
         case .geometry: String(localized: "Geometry")
         case .masks: String(localized: "Masks")
@@ -241,6 +242,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .lighting: "lightbulb"
         case .beauty: "face.smiling"
         case .repair: "eraser"
+        case .ai: "sparkles.rectangle.stack"
         case .optics: "camera.aperture"
         case .geometry: "crop.rotate"
         case .masks: "circle.dashed.inset.filled"
@@ -265,6 +267,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .lighting: "Experimental depth-based lighting, off by default"
         case .beauty: "Local, restrained portrait retouching"
         case .repair: "Remove objects with local or offline reconstruction"
+        case .ai: "Edit a photo with a reusable instruction"
         case .optics: "Lens profile and manual corrections"
         case .geometry: "Horizon, perspective, and crop"
         case .masks: "Layers and local adjustments"
@@ -289,6 +292,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .lighting: "Lighting is an experimental simulation using estimated depth. It is disabled by default, including for existing photos. Enable it explicitly to try it; it does not reconstruct the real scene lighting."
         case .beauty: "Beauty adjusts detected faces without changing their shape. Its masks and frequency separation preserve texture; inspect skin and eyes at 100%."
         case .repair: "Tap an object to remove it. Small areas use a local source; larger areas are reconstructed on the device. Download the model once to enable reconstruction."
+        case .ai: "AI sends a rendered copy of the current photo and your instruction to OpenAI, fal.ai or a custom server. Review the result, then choose Current photo or New image. Applying to the current photo keeps its library entry and supports Undo; the imported original is preserved."
         case .optics: "Optics corrects lens defects. A manufacturer profile is available only when the RAW exposes a compatible one; manual adjustments remain available otherwise."
         case .geometry: "Geometry changes orientation, perspective, and framing. It changes which part of the photo is visible without altering the source file."
         case .masks: "Masks creates layers for local adjustments. Select a mask here, then use controls in other tabs to edit only its area."
@@ -301,6 +305,13 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
 
     var sections: [HelpSection] {
         switch self {
+        case .ai:
+            return [HelpSection("AI", [
+                HelpItem("AI connections", "Open AI connections in Settings to choose a provider and save your personal API key. The OpenAI and fal.ai buttons open their key management pages. Each provider has a separate key on this device."),
+                HelpItem("Saved instructions", "Write any instruction, then Save instruction to name it. Open the book button to reuse a saved instruction. It can be edited before generating. Swipe a saved instruction to delete it."),
+                HelpItem("Custom server", "A custom URL must implement the OpenAI image edits multipart protocol and return data[0].b64_json. A compatible gateway is required for other protocols. A local server runs on your computer, not on this iPhone."),
+                HelpItem("AI result", "The source copy is at most 2048 pixels on its longest edge, without metadata. Compare Before and AI result, then choose the destination. Current photo integrates the existing adjustments into the AI result; Undo restores the previous image and settings. New image creates a separate library entry. API usage is billed by your provider.")
+            ])]
         case .repair:
             return [HelpSection("Smart Eraser", [
                 HelpItem("Target area", "Use Size before tapping, then Edit correction area to paint the shape. The method is selected automatically from the area and source match."),

@@ -8,11 +8,17 @@ struct EditorSettingsView: View {
     @Binding var hiddenTabs: String
     @Binding var sortTabsByRecentUse: Bool
     @Binding var recentTabs: String
+    @State private var showAISettings = false
     private var tabs: [EditorPanel] {
         EditorTabPreferences.ordered(tabOrder, recent: sortTabsByRecentUse ? recentTabs : nil)
     }
     var body: some View {
         List {
+            Section {
+                Button { showAISettings = true } label: {
+                    Label("AI connections", systemImage: "sparkles.rectangle.stack")
+                }.accessibilityIdentifier("settings-ai")
+            } header: { Text("AI") }
             Section {
                 Toggle("Show histogram", isOn: $showHistogram)
                     .accessibilityIdentifier("settings-histogram")
@@ -93,5 +99,6 @@ struct EditorSettingsView: View {
         .listStyle(.insetGrouped).scrollContentBackground(.hidden)
         .environment(\.editMode, .constant(.active))
         .accessibilityIdentifier("editor-settings")
+        .sheet(isPresented: $showAISettings) { AISettingsView() }
     }
 }

@@ -341,7 +341,7 @@ final class EditorSession {
         if CommandLine.arguments.contains("--depth-ui-validation") { return DocumentStore(root:URL.temporaryDirectory.appendingPathComponent("DepthUIValidation")) }
         if CommandLine.arguments.contains("--glow-ui-validation") { return DocumentStore(root:URL.temporaryDirectory.appendingPathComponent("GlowUIValidation")) }
         if CommandLine.arguments.contains("--raw-ui-validation") { return DocumentStore(root:URL.temporaryDirectory.appendingPathComponent("ThirdPartyRAWValidation")) }
-        if CommandLine.arguments.contains("--app-store-image") { return DocumentStore(root: URL.temporaryDirectory.appendingPathComponent("AppStoreScreenshots")) }
+        if CommandLine.arguments.contains("--app-store-image") || CommandLine.arguments.contains("--app-store-library") { return DocumentStore(root: URL.temporaryDirectory.appendingPathComponent("AppStoreScreenshots")) }
         if CommandLine.arguments.contains("--app-store-raw") { return DocumentStore(root: URL.temporaryDirectory.appendingPathComponent("AppStoreRAW")) }
         #endif
         return DocumentStore()
@@ -351,8 +351,16 @@ final class EditorSession {
     @ObservationIgnored private var maskEditingPreview = false
     @ObservationIgnored private var deferredMaskRender = false
     @ObservationIgnored private var renderTask: Task<Void, Never>?
-    @ObservationIgnored private var sourceURL: URL?
-    var originalURL: URL? { sourceURL }
+    @ObservationIgnored private var originalSourceURL: URL?
+    @ObservationIgnored private var originalPreview: CGImage?
+    private var sourceURL: URL? {
+        guard let originalSourceURL else { return nil }
+        return state.aiImage?.url(relativeTo: originalSourceURL) ?? originalSourceURL
+    }
+    var originalURL: URL? { originalSourceURL }
+    var editingURL: URL? { sourceURL }
+    /// UI comparison only: processing geometry must keep using the active raster's dimensions.
+    var comparisonImage: CGImage? { state.aiImage == nil ? nil : originalPreview }
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var importGeneration = 0
     @ObservationIgnored private var interacting = false
@@ -534,7 +542,7 @@ final class EditorSession {
             var entries: [LibraryDocument] = []
             for document in documents {
                 entries.append(LibraryDocument(document: document,
-                                               originalURL: await store.originalURL(for: document),
+                                               originalURL: await store.editingURL(for: document),
                                                isFavorite: await store.isFavorite(document.id),
                                                folderID: await store.folderID(for: document.id),
                                                tagIDs: await store.tagIDs(for: document.id)))
@@ -563,7 +571,7 @@ final class EditorSession {
                 importGeneration += 1
                 photoOpening = nil
                 renderTask?.cancel(); generation += 1
-                document = nil; sourceURL = nil; result = nil; state = EditState(); history = HistoryManager()
+                document = nil; originalSourceURL = nil; result = nil; state = EditState(); history = HistoryManager()
                 beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
                 #if DEBUG
                 beautyDebugMasks = nil
@@ -678,7 +686,7 @@ final class EditorSession {
                 importGeneration += 1
                 photoOpening = nil
                 renderTask?.cancel(); generation += 1
-                document = nil; sourceURL = nil; result = nil; state = EditState(); history = HistoryManager()
+                document = nil; originalSourceURL = nil; result = nil; state = EditState(); history = HistoryManager()
                 beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
                 #if DEBUG
                 beautyDebugMasks = nil
@@ -710,11 +718,12 @@ final class EditorSession {
             let preview = try await engine.render(url: original, state: imported.state, quality: .high)
             guard token == importGeneration else { return }
             renderTask?.cancel(); generation += 1
-            document = imported; sourceURL = original; state = imported.state
+            document = imported; originalSourceURL = original; state = imported.state
             beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
             #if DEBUG
             beautyDebugMasks = nil
             #endif
+            originalPreview = preview.original
             history = HistoryManager(); result = preview
             selectedMaskID = nil; selectedMaskComponentID = nil; selectFirstMaskIfNeeded()
             brushMode = .paint
@@ -722,6 +731,55 @@ final class EditorSession {
             try await store.select(imported)
             await loadLibrary()
         } catch { if token == importGeneration { self.error = error.localizedDescription } }
+    }
+
+    /// Applying a complete AI render starts a new raster baseline, in the same
+    /// document. The previous baseline and all its controls remain one Undo away.
+    func applyAIImage(at url: URL, expectedSource: URL, expectedState: EditState) async -> Bool {
+        finishInteraction()
+        guard let document, let originalSourceURL, sourceURL == expectedSource, state == expectedState else {
+            error = String(localized: "The photo has changed since this AI request. Generate again, or save the result as a new photo.")
+            return false
+        }
+        var stored: AIImageReference?
+        do {
+            let reference = try await store.addAIImage(at: url, to: document)
+            stored = reference
+            var next = EditState()
+            next.aiImage = reference
+            let preview = try await engine.render(url: reference.url(relativeTo: originalSourceURL), state: next, quality: .high)
+            try Task.checkCancellation()
+            guard self.document?.id == document.id, sourceURL == expectedSource, state == expectedState else {
+                throw AIApplyError.photoChanged
+            }
+            closeHealing()
+            history.begin(String(localized: "AI edit"), state: state)
+            renderTask?.cancel(); generation += 1
+            state = next; result = preview; showingOriginal = false; isRendering = false
+            selectedMaskID = nil; selectedMaskComponentID = nil; similaritySamplerID = nil
+            beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
+            #if DEBUG
+            beautyDebugMasks = nil
+            #endif
+            history.commit(state); persist()
+            // Reflect the AI baseline in the existing library entry's thumbnail.
+            if let index = libraryDocuments.firstIndex(where: { $0.id == document.id }) {
+                libraryDocuments[index].document.state = state
+                libraryDocuments[index].originalURL = reference.url(relativeTo: originalSourceURL)
+            }
+            return true
+        } catch {
+            if let stored { await store.removeUncommittedAIImage(stored, from: document) }
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    private enum AIApplyError: LocalizedError {
+        case photoChanged
+        var errorDescription: String? {
+            String(localized: "The photo has changed since this AI request. Generate again, or save the result as a new photo.")
+        }
     }
 
     func beginInteraction(_ adjustment: Adjustment) {
@@ -1413,12 +1471,13 @@ final class EditorSession {
     }
     func resetAll() {
         finishInteraction()
+        let changedSource = state.aiImage != nil
         history.begin("Reset", state: state)
         state = EditState()
         selectedMaskID = nil; selectedMaskComponentID = nil
         brushMode = .paint
         history.commit(state)
-        persist(); requestRender(.high)
+        persist(); requestRender(.high, force: changedSource)
     }
     func toggleSection(_ section: AdjustmentSection) {
         guard section.supportsEyeToggle else { return }
@@ -1432,13 +1491,13 @@ final class EditorSession {
     func undo() {
         finishInteraction()
         guard let previous = history.undo() else { return }
-        let force = state.masks != previous.masks || state.suspendedSections != previous.suspendedSections
+        let force = state.masks != previous.masks || state.suspendedSections != previous.suspendedSections || state.aiImage != previous.aiImage
         state = previous; selectFirstMaskIfNeeded(); persist(); requestRender(.high, force: force)
     }
     func redo() {
         finishInteraction()
         guard let next = history.redo() else { return }
-        let force = state.masks != next.masks || state.suspendedSections != next.suspendedSections
+        let force = state.masks != next.masks || state.suspendedSections != next.suspendedSections || state.aiImage != next.aiImage
         state = next; selectFirstMaskIfNeeded(); persist(); requestRender(.high, force: force)
     }
     func exportRequest() -> ExportRequest? {
@@ -1473,10 +1532,16 @@ final class EditorSession {
         if isImporting && (saved.state.depthLens?.enabled == true || saved.state.depthLighting?.isActive == true) {
             photoOpening = .withDepth
         }
-        let preview = try await engine.render(url: url, state: saved.state, quality: .high)
+        let editingURL = saved.state.aiImage?.url(relativeTo: url) ?? url
+        let importedPreview: CGImage?
+        if saved.state.aiImage != nil {
+            importedPreview = try await engine.render(url: url, state: EditState(), quality: .high).original
+        } else { importedPreview = nil }
+        let preview = try await engine.render(url: editingURL, state: saved.state, quality: .high)
         guard token == importGeneration else { return }
         renderTask?.cancel(); generation += 1
-        document = saved; state = saved.state; sourceURL = url; result = preview
+        originalPreview = importedPreview ?? preview.original
+        document = saved; state = saved.state; originalSourceURL = url; result = preview
         beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
         #if DEBUG
         beautyDebugMasks = nil

@@ -52,6 +52,13 @@
 	<string>public.app-category.photography</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to the AI image editing server you configure on your local network.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save a copy of your edited photo to Photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

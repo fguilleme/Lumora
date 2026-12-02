@@ -26,6 +26,26 @@ actor DocumentStore {
     func originalURL(for document: PhotoDocument) -> URL {
         root.appendingPathComponent(document.id.uuidString).appendingPathComponent(document.originalFilename)
     }
+    func editingURL(for document: PhotoDocument) -> URL {
+        let original = originalURL(for: document)
+        return document.state.aiImage?.url(relativeTo: original) ?? original
+    }
+    func addAIImage(at source: URL, to document: PhotoDocument) throws -> AIImageReference {
+        try prepareDefaultStorageIfNeeded()
+        let original = originalURL(for: document)
+        guard !deleted.contains(document.id), FileManager.default.fileExists(atPath: original.path) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let reference = AIImageReference()
+        let destination = reference.url(relativeTo: original)
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // The reference is published in edits.json only after the copy and render succeed.
+        try FileManager.default.copyItem(at: source, to: destination)
+        return reference
+    }
+    func removeUncommittedAIImage(_ reference: AIImageReference, from document: PhotoDocument) {
+        try? FileManager.default.removeItem(at: reference.url(relativeTo: originalURL(for: document)))
+    }
     func importPhoto(at source: URL) throws -> PhotoDocument {
         try prepareDefaultStorageIfNeeded()
         let scoped = source.startAccessingSecurityScopedResource()

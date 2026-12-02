@@ -1,2 +1,4 @@
 "NSPhotoLibraryAddUsageDescription" = "Save a copy of your edited photo to Photos.";
 "NSPhotoLibraryUsageDescription" = "Save your exported photos to an album you choose or create.";
+
+"NSLocalNetworkUsageDescription" = "Connect to the AI image editing server you configure on your local network.";
