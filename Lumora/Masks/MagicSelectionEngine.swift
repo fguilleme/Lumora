@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreImage
+import CoreImage.CIFilterBuiltins
 import CoreML
 import Foundation
 import ImageIO
@@ -34,6 +35,8 @@ actor MagicSelectionEngine {
 
     private let source: CGImage
     private let context = CIContext(options: [.cacheIntermediates: false])
+    private var usesVision = false
+    private var latestVisionMatte: CIImage?
     private var encoder: SendableModel?
     private var decoder: SendableModel?
     private var embedding: MLMultiArray?
@@ -44,12 +47,23 @@ actor MagicSelectionEngine {
     init(source: CGImage) { self.source = source }
 
     func prepare() async throws {
+        #if !targetEnvironment(simulator)
+        if #available(iOS 27.0, macOS 27.0, *) {
+            usesVision = true
+            return
+        }
+        #endif
+        try await prepareMobileSAM()
+    }
+
+    private func prepareMobileSAM() async throws {
         let models = try Self.loadModels()
         let input = try prepareInput()
         let provider = try MLDictionaryFeatureProvider(dictionary: [
             "image_normalized_padded": MLFeatureValue(multiArray: input)
         ])
         let output = try await models.0.model.prediction(from: provider, options: MLPredictionOptions())
+        try Task.checkCancellation()
         guard let value = output.featureValue(for: "image_embedding")?.multiArrayValue else {
             throw MagicSelectionError.invalidOutput
         }
@@ -59,6 +73,35 @@ actor MagicSelectionEngine {
     }
 
     func select(points: [MagicSelectionPoint]) async throws -> CGImage {
+        #if !targetEnvironment(simulator)
+        if #available(iOS 27.0, macOS 27.0, *), usesVision {
+            guard let seed = points.first(where: \.includes) else {
+                throw MagicSelectionError.invalidOutput
+            }
+            do {
+                let refinements = points.filter { $0.id != seed.id }
+                if let mask = try await VisionPointSegmentation.mask(
+                    in: source, seed: seed.location, refinements: refinements) {
+                    let matte = visionMatte(from: mask)
+                    let preview = try makeVisionPreview(matte)
+                    latestVisionMatte = matte
+                    return preview
+                }
+            } catch {
+                if error is CancellationError { throw error }
+                try Task.checkCancellation()
+            }
+            if decoder == nil { try await prepareMobileSAM() }
+            let preview = try await selectMobileSAM(points: points)
+            usesVision = false
+            latestVisionMatte = nil
+            return preview
+        }
+        #endif
+        return try await selectMobileSAM(points: points)
+    }
+
+    private func selectMobileSAM(points: [MagicSelectionPoint]) async throws -> CGImage {
         guard let decoder, let embedding else { throw MagicSelectionError.modelMissing }
         let coordinates = try MLMultiArray(shape: [1, 8, 2], dataType: .float32)
         let labels = try MLMultiArray(shape: [1, 8], dataType: .float32)
@@ -102,6 +145,7 @@ actor MagicSelectionEngine {
             "has_mask_input": MLFeatureValue(multiArray: hasPrior)
         ])
         let output = try await decoder.model.prediction(from: provider, options: MLPredictionOptions())
+        try Task.checkCancellation()
         guard let masks = output.featureValue(for: "low_res_masks")?.multiArrayValue,
               let scores = output.featureValue(for: "quality_scores")?.multiArrayValue else {
             throw MagicSelectionError.invalidOutput
@@ -118,7 +162,10 @@ actor MagicSelectionEngine {
 
     func selectedCandidateIndex() -> Int { latestCandidate }
 
+    func hasSelectionVariations() -> Bool { latestVisionMatte == nil }
+
     func selectCandidate(_ index: Int) throws -> CGImage {
+        if let latestVisionMatte { return try makeVisionPreview(latestVisionMatte) }
         guard let latestMask else { throw MagicSelectionError.invalidOutput }
         let candidate = min(2, max(0, index))
         latestCandidate = candidate
@@ -129,15 +176,14 @@ actor MagicSelectionEngine {
     }
 
     func finalizedMask() throws -> GeneratedMask {
-        guard let latestMask,
-              let image = makeMaskCIImage(latestMask, candidate: latestCandidate) else {
+        let matte = latestVisionMatte
+            ?? latestMask.flatMap { makeMaskCIImage($0, candidate: latestCandidate) }
+        guard let matte else {
             throw MagicSelectionError.invalidOutput
         }
-        let sourceImage = CIImage(cgImage: source)
-        let fullExtent = sourceImage.extent
-        let output = image.cropped(to: fullExtent)
+        let output = matte.cropped(to: sourceExtent)
         guard let gray = CGColorSpace(name: CGColorSpace.linearGray),
-              let image = context.createCGImage(output, from: fullExtent, format: .L8, colorSpace: gray)
+              let image = context.createCGImage(output, from: sourceExtent, format: .L8, colorSpace: gray)
         else { throw MagicSelectionError.encodingFailed }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
@@ -147,6 +193,32 @@ actor MagicSelectionEngine {
         guard CGImageDestinationFinalize(destination) else { throw MagicSelectionError.encodingFailed }
         return GeneratedMask(kind: .magic, pngData: data as Data,
                              width: image.width, height: image.height).validated
+    }
+
+    private var sourceExtent: CGRect {
+        CGRect(x: 0, y: 0, width: source.width, height: source.height)
+    }
+
+    private func visionMatte(from mask: CGImage) -> CIImage {
+        // Mask samples are coverage values. Skip color-profile conversion.
+        let matte = CIImage(cgImage: mask, options: [.colorSpace: NSNull()])
+        return matte.clampedToExtent().transformed(by: CGAffineTransform(
+            scaleX: CGFloat(source.width) / CGFloat(mask.width),
+            y: CGFloat(source.height) / CGFloat(mask.height)
+        )).cropped(to: sourceExtent)
+    }
+
+    private func makeVisionPreview(_ matte: CIImage) throws -> CGImage {
+        let blend = CIFilter.blendWithMask()
+        blend.inputImage = CIImage(color: CIColor(red: 1, green: 0, blue: 0, alpha: 132.0 / 255))
+            .cropped(to: sourceExtent)
+        blend.backgroundImage = CIImage(color: .clear).cropped(to: sourceExtent)
+        blend.maskImage = matte
+        guard let output = blend.outputImage,
+              let color = CGColorSpace(name: CGColorSpace.sRGB),
+              let image = context.createCGImage(output, from: sourceExtent, format: .RGBA8, colorSpace: color)
+        else { throw MagicSelectionError.invalidOutput }
+        return image
     }
 
     private func prepareInput() throws -> MLMultiArray {

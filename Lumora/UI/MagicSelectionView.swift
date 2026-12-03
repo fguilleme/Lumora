@@ -60,6 +60,8 @@ struct MagicSelectionView: View {
     @State private var maskOnlyPreview: CGImage?
     @State private var includes = true
     @State private var candidate = 0
+    @State private var hasSelectionVariations = false
+    @State private var selectionTask: Task<Void, Never>?
     @State private var editingMode = MagicEditingMode.points
     @State private var brushStrokes: [MagicBrushStroke] = []
     @State private var liveStroke: [CGPoint] = []
@@ -194,7 +196,7 @@ struct MagicSelectionView: View {
                             .foregroundStyle(.secondary).frame(width: 30, alignment: .trailing)
                     }
                 }
-                if preview != nil && editingMode == .points {
+                if preview != nil && editingMode == .points && hasSelectionVariations {
                     Picker("Selection variation", selection: $candidate) {
                         Text("Selection 1").tag(0)
                         Text("Selection 2").tag(1)
@@ -253,6 +255,7 @@ struct MagicSelectionView: View {
                 } catch { status = error.localizedDescription }
                 busy = false
             }
+            .onDisappear { selectionTask?.cancel() }
         }
     }
 
@@ -260,12 +263,21 @@ struct MagicSelectionView: View {
         busy = true
         status = String(localized: "Updating selection…")
         let requested = points
-        Task {
+        selectionTask = Task {
             do {
-                preview = try await engine.select(points: requested)
-                candidate = await engine.selectedCandidateIndex()
+                let newPreview = try await engine.select(points: requested)
+                let newCandidate = await engine.selectedCandidateIndex()
+                let variations = await engine.hasSelectionVariations()
+                try Task.checkCancellation()
+                preview = newPreview
+                candidate = newCandidate
+                hasSelectionVariations = variations
                 status = String(localized: "Selection updated")
-            } catch { status = error.localizedDescription }
+            } catch {
+                guard !Task.isCancelled else { return }
+                _ = points.popLast()
+                status = error.localizedDescription
+            }
             busy = false
         }
     }

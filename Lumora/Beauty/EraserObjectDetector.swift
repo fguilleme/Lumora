@@ -23,11 +23,9 @@ actor EraserObjectDetector {
         #if !targetEnvironment(simulator)
         if #available(iOS 27.0, macOS 27.0, *) {
             do {
-                let request = GenerateIterativeSegmentationRequest(seedPoint: seed)
-                if await request.assetStatus != .ready { try await request.downloadAssets() }
-                try Task.checkCancellation()
-                if let result = try await handler.perform(request),
-                   let mask = try EraserObjectMask.selecting(result.cgImage, at: point, context: context) {
+                if let bitmap = try await VisionPointSegmentation.mask(
+                    in: image, seed: CGPoint(x: point.x, y: point.y)),
+                   let mask = try EraserObjectMask.selecting(bitmap, at: point, context: context) {
                     return mask
                 }
             } catch is CancellationError {
