@@ -117,8 +117,8 @@ actor RenderEngine {
     private var sourceHeight = 0
     private var raw = false
     private var opticsAvailability = OpticsAvailability()
-    private var lastLUTState: EditState?
-    private var lastLUT: Data?
+    private var colorLUTs: [(EditState, Data)] = []
+    private(set) var colorLUTBuildCount = 0
     private var autoCache: (AutoAnalysisKey, AutoProposal)?
     private var coreAutoCache: (CoreAutoCacheKey, CoreImageAutoEngine.Capture)?
     private var mixerCoverageCache: (MixerCoverageSource, CGImage, [Float]?)?
@@ -183,8 +183,7 @@ actor RenderEngine {
         autoBaselines.removeAll()
         presetEndpoints.removeAll()
         beautyCache = nil
-        lastLUT = nil
-        lastLUTState = nil
+        colorLUTs.removeAll()
         opticsAvailability = OpticsAvailability()
         context.clearCaches()
     }
@@ -592,9 +591,17 @@ actor RenderEngine {
     private func applyDevelopment(_ input: CIImage, state: EditState,
                                   deferDetail: Bool = false) throws -> CIImage {
         try DevelopmentRenderer.apply(input, state: state, deferDetail: deferDetail) { colorState in
-            if lastLUTState == colorState, let cached = lastLUT { return cached }
+            if let index = colorLUTs.firstIndex(where: { $0.0 == colorState }) {
+                let hit = colorLUTs.remove(at: index)
+                colorLUTs.append(hit)
+                return hit.1
+            }
             let data = try Self.makeCube(colorState)
-            lastLUTState = colorState; lastLUT = data
+            colorLUTBuildCount += 1
+            colorLUTs.append((colorState, data))
+            // Cover the base plus all 16 supported masks and recent values.
+            // 24 tables of 32³ RGBA floats retain at most 12 MiB.
+            if colorLUTs.count > 24 { colorLUTs.removeFirst() }
             return data
         }
     }

@@ -2,6 +2,40 @@ import XCTest
 import UIKit
 
 final class LinearAdjustmentUITests: XCTestCase {
+    @MainActor func testPreciseRulerDragKeepsItsValueAndOneUndoOperation() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--app-store-image", "DetailFeedback.jpg", "--app-store-panel", "Light",
+                               "--app-store-1.3", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let entry = app.buttons["adjustment-value-entry"]
+        let ruler = app.descendants(matching: .any).matching(identifier: "adjustment-ruler").firstMatch
+        XCTAssertTrue(ruler.waitForExistence(timeout: 30))
+        let initial = ruler.value as? String
+        ruler.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(ruler.value as? String, initial, "Touching must not change the value")
+        let start = ruler.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: ruler.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)))
+        let after = ruler.value as? String
+        XCTAssertNotEqual(after, initial)
+        app.buttons["Undo"].tap()
+        XCTAssertEqual(ruler.value as? String, initial, "One Undo restores the whole continuous gesture")
+        app.buttons["Redo"].tap()
+        XCTAssertEqual(ruler.value as? String, after)
+        entry.tap()
+        let field = app.alerts.firstMatch.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap(); field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "0.37")
+        app.buttons["adjustment-entry-apply"].firstMatch.tap()
+        XCTAssertEqual(ruler.value as? String, "0.37 EV")
+        ruler.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(ruler.value as? String, "0.37 EV")
+        app.buttons["adjustment-reset"].tap()
+        XCTAssertEqual(ruler.value as? String, "0.00 EV")
+        capture("Responsive ruler after drag, numeric entry and reset", app)
+    }
+
     @MainActor func testTabEyeSuspendsAndRestoresTheSameAdjustment() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

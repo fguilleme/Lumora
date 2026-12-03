@@ -350,7 +350,8 @@ final class EditorSession {
     @ObservationIgnored private let geometryAnalyzer = GeometryAnalyzer()
     @ObservationIgnored private var maskEditingPreview = false
     @ObservationIgnored private var deferredMaskRender = false
-    @ObservationIgnored private var renderTask: Task<Void, Never>?
+    @ObservationIgnored private var previewScheduler: LatestRenderScheduler<PreviewRenderRequest, RenderResult>?
+
     @ObservationIgnored private var originalSourceURL: URL?
     @ObservationIgnored private var originalPreview: CGImage?
     private var sourceURL: URL? {
@@ -570,7 +571,7 @@ final class EditorSession {
                 finishInteraction()
                 importGeneration += 1
                 photoOpening = nil
-                renderTask?.cancel(); generation += 1
+                previewScheduler?.cancel(); generation += 1
                 document = nil; originalSourceURL = nil; result = nil; state = EditState(); history = HistoryManager()
                 beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
                 #if DEBUG
@@ -685,7 +686,7 @@ final class EditorSession {
                 finishInteraction()
                 importGeneration += 1
                 photoOpening = nil
-                renderTask?.cancel(); generation += 1
+                previewScheduler?.cancel(); generation += 1
                 document = nil; originalSourceURL = nil; result = nil; state = EditState(); history = HistoryManager()
                 beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
                 #if DEBUG
@@ -717,7 +718,7 @@ final class EditorSession {
             // Validate before replacing a working document.
             let preview = try await engine.render(url: original, state: imported.state, quality: .high)
             guard token == importGeneration else { return }
-            renderTask?.cancel(); generation += 1
+            previewScheduler?.cancel(); generation += 1
             document = imported; originalSourceURL = original; state = imported.state
             beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
             #if DEBUG
@@ -754,7 +755,7 @@ final class EditorSession {
             }
             closeHealing()
             history.begin(String(localized: "AI edit"), state: state)
-            renderTask?.cancel(); generation += 1
+            previewScheduler?.cancel(); generation += 1
             state = next; result = preview; showingOriginal = false; isRendering = false
             selectedMaskID = nil; selectedMaskComponentID = nil; similaritySamplerID = nil
             beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
@@ -787,6 +788,9 @@ final class EditorSession {
     }
     func beginInteraction(_ name: String) {
         anchorLegacyMasks()
+        // A new gesture may supersede an expensive final-quality preview.
+        // Cancel once here, never on every movement within the gesture.
+        if !interacting { previewScheduler?.cancel() }
         history.begin(name, state: state)
         interacting = true
     }
@@ -1534,7 +1538,7 @@ final class EditorSession {
         } else { importedPreview = nil }
         let preview = try await engine.render(url: editingURL, state: saved.state, quality: .high)
         guard token == importGeneration else { return }
-        renderTask?.cancel(); generation += 1
+        previewScheduler?.cancel(); generation += 1
         originalPreview = importedPreview ?? preview.original
         document = saved; state = saved.state; originalSourceURL = url; result = preview
         beautyRequest &+= 1; beautyFaceCount = nil; isAnalyzingBeauty = false
@@ -1553,7 +1557,7 @@ final class EditorSession {
         maskEditingPreview = active
         if active {
             deferredMaskRender = deferredMaskRender || isRendering
-            renderTask?.cancel(); generation += 1; isRendering = false
+            previewScheduler?.cancel(); generation += 1; isRendering = false
         } else if deferredMaskRender {
             deferredMaskRender = false
             requestRender(.high)
@@ -1564,23 +1568,34 @@ final class EditorSession {
         if force { deferredMaskRender = false }
         guard let sourceURL else { return }
         generation += 1
-        let token = generation, snapshot = state, bypass = bypassCreative
-        renderTask?.cancel()
         isRendering = true
-        renderTask = Task {
-            do {
-                try await Task.sleep(for: .milliseconds(quality == .interactive ? 16 : 50))
-                let rendered = try await engine.render(url: sourceURL, state: snapshot, quality: quality, bypassCreative: bypass)
-                try Task.checkCancellation()
-                guard token == generation else { return }
-                result = rendered; isRendering = false
-            } catch is CancellationError {
-                // A newer generation owns the progress indicator.
-            } catch {
-                guard token == generation else { return }
-                isRendering = false
-                self.error = error.localizedDescription
-            }
+        if previewScheduler == nil {
+            let renderer = engine
+            previewScheduler = LatestRenderScheduler(minimumInterval: .milliseconds(16),
+                render: { request in
+                    try await renderer.render(url: request.url, state: request.state, quality: request.quality,
+                                              bypassCreative: request.bypassCreative)
+                },
+                completed: { [weak self] request, outcome in self?.acceptPreview(request, outcome: outcome) })
+        }
+        previewScheduler?.submit(PreviewRenderRequest(generation: generation, url: sourceURL, state: state,
+                                                     quality: quality, bypassCreative: bypassCreative))
+    }
+
+    private func acceptPreview(_ request: PreviewRenderRequest, outcome: Result<RenderResult, Error>) {
+        guard sourceURL == request.url, bypassCreative == request.bypassCreative else { return }
+        let current = request.generation == generation
+        switch outcome {
+        case .success(let rendered):
+            // During a gesture, show completed frames while newer input waits.
+            // After release/Undo/Auto, only the exact final state may replace the photo.
+            guard current || (interacting && request.quality == .interactive) else { return }
+            result = rendered
+            isRendering = !current
+        case .failure(let error):
+            guard current else { return }
+            isRendering = false
+            self.error = error.localizedDescription
         }
     }
 

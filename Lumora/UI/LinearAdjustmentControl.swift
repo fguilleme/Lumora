@@ -250,6 +250,7 @@ private struct RelativeRuler: View {
 
     @State private var origin: Double?
     @State private var lastSent: Double?
+    @State private var visualValue: Double?
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
@@ -278,6 +279,7 @@ private struct RelativeRuler: View {
                     let pointsForRange = max(360, Double(geometry.size.width) * 2.2)
                     let raw = origin - Double(gesture.translation.width) * span / pointsForRange
                     let clamped = min(parameter.range.upperBound, max(parameter.range.lowerBound, raw))
+                    visualValue = clamped
                     let rounded = parameter.range.lowerBound + ((clamped - parameter.range.lowerBound) / parameter.step).rounded() * parameter.step
                     if rounded != lastSent { lastSent = rounded; onChange(rounded) }
                 }
@@ -304,6 +306,7 @@ private struct RelativeRuler: View {
         guard origin != nil else { return }
         origin = nil
         lastSent = nil
+        visualValue = nil
         onEnd()
     }
 
@@ -319,7 +322,7 @@ private struct RelativeRuler: View {
         let lastIndex = Int(ceil(parameter.range.upperBound / minor))
         for index in firstIndex...lastIndex {
             let tickValue = Double(index) * minor
-            let x = size.width / 2 + CGFloat((tickValue - parameter.value) * pointsPerUnit)
+            let x = size.width / 2 + CGFloat((tickValue - (visualValue ?? parameter.value)) * pointsPerUnit)
             guard x >= -2, x <= size.width + 2 else { continue }
             let isMajor = abs((tickValue / major).rounded() - tickValue / major) < 0.001
             let height: CGFloat = isMajor ? (isPad ? 27 : 21) : (isPad ? 14 : 11)

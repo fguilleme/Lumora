@@ -24,20 +24,12 @@ enum DevelopmentRenderer {
             image = output
         }
         image = try HighlightRecoveryRenderer.recover(image, highlights: state.highlights)
-        var colorState = state
-        if colorState.highlights < 0 { colorState.highlights = 0 }
-        colorState.temperature = 0; colorState.tint = 0; colorState.exposure = 0
-        colorState.effects = EffectsSettings()
-        colorState.detail = DetailSettings()
-        colorState.beauty = BeautyState()
-        colorState.depthLens = nil
-        colorState.depthLighting = nil
-        colorState.optics = OpticsSettings()
-        colorState.geometry = GeometrySettings()
-        colorState.coreImageAuto = nil
-        colorState.masks = []
-        colorState.creative = CreativeEffectStack()
-        if colorState != EditState() {
+        let colorState = colorCubeState(for: state)
+        // Keep the established graph for documents whose metadata previously
+        // enabled an identity cube; change its cache key, not their output pixels.
+        let legacyIdentityCube = state.aiImage != nil || state.presetBlend != nil
+            || !state.repairs.isEmpty || !state.suspendedSections.isEmpty
+        if colorState != EditState() || legacyIdentityCube {
             let extended = image
             image = try HighlightRecoveryRenderer.bounded(image)
             let data = try cube(colorState)
@@ -54,5 +46,18 @@ enum DevelopmentRenderer {
         var finishing = state.effects; finishing.grain = 0
         image = try EffectsRenderer.applyFinishing(image, settings: finishing)
         return image
+    }
+
+    /// Only these controls enter TonalResponse/GradingTransform. Document assets,
+    /// repairs and preset snapshots must not invalidate an identical color LUT.
+    static func colorCubeState(for state: EditState) -> EditState {
+        var color = EditState()
+        color.contrast = state.contrast
+        color.highlights = max(0, state.highlights)
+        color.shadows = state.shadows; color.whites = state.whites; color.blacks = state.blacks
+        color.vibrance = state.vibrance; color.saturation = state.saturation
+        color.curves = state.curves
+        color.colorMixer = state.colorMixer; color.colorGrading = state.colorGrading
+        return color
     }
 }
