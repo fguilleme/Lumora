@@ -36,8 +36,8 @@ enum InpaintingRenderer {
         let mask = try HealingTargetMask.image(correction, extent: e)
             .applyingFilter("CIColorThreshold", parameters: ["inputThreshold": 0.02])
             .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: max(1, side/CGFloat(w)*3)])
-        let imageBuffer = try buffer(input, width: w, height: h, format: photoConstraint.pixelFormatType,
-                                     color: CGColorSpace(name: CGColorSpace.sRGB))
+        guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB) else { throw InpaintingError.invalidModel }
+        let imageBuffer = try buffer(input, width: w, height: h, format: photoConstraint.pixelFormatType, color: sRGB)
         let maskBuffer = try buffer(mask, width: matteConstraint.pixelsWide, height: matteConstraint.pixelsHigh,
                                    format: matteConstraint.pixelFormatType, color: CGColorSpaceCreateDeviceGray())
         let output = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [
@@ -45,9 +45,9 @@ enum InpaintingRenderer {
             matte.key: MLFeatureValue(pixelBuffer: maskBuffer)
         ]))
         try Task.checkCancellation()
-        guard let key = output.featureNames.sorted().first, let pixels = output.featureValue(for: key)?.imageBufferValue,
-              let data = context.pngRepresentation(of: CIImage(cvPixelBuffer: pixels),
-                    format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { throw InpaintingError.invalidModel }
+        guard let pixels = output.featureNames.sorted().compactMap({ output.featureValue(for: $0)?.imageBufferValue }).first,
+              let data = context.pngRepresentation(of: CIImage(cvPixelBuffer: pixels, options: [.colorSpace: sRGB]),
+                    format: .RGBA8, colorSpace: sRGB) else { throw InpaintingError.invalidModel }
         return (data, CGRect(x: (crop.minX-e.minX)/e.width, y: (crop.minY-e.minY)/e.height,
                              width: crop.width/e.width, height: crop.height/e.height))
     }

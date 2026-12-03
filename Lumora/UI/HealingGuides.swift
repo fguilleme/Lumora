@@ -1,9 +1,11 @@
 import SwiftUI
+import CoreImage
 
 struct HealingGuides: View {
   let corrections: [ManualBlemishCorrection]
   let selected: UUID?
   var hiddenSources: Set<UUID> = []
+  var pendingObject: ManualBlemishCorrection?
   let map: HealingGeometry
   let rect: CGRect
   let onSelect: (UUID) -> Void
@@ -13,13 +15,35 @@ struct HealingGuides: View {
   @State private var dragging: UUID?
   @State private var draggingSource = false
   @State private var start = MaskPoint(x: 0, y: 0)
+  @State private var objectOverlay: CGImage?
+  private struct PreviewKey: Equatable, Sendable {
+    let mask: EraserObjectMask
+    let settings: GeometrySettings
+    let extent: CGRect
+  }
+  private var objectPreviewKey: PreviewKey? {
+    guard let mask = pendingObject?.objectMask else { return nil }
+    let longest = max(map.inputSize.width, map.inputSize.height)
+    guard longest > 0 else { return nil }
+    let scale = min(1, 640 / longest)
+    let size = CGSize(width: (map.inputSize.width * scale).rounded(), height: (map.inputSize.height * scale).rounded())
+    return PreviewKey(mask: mask, settings: map.settings, extent: CGRect(origin: .zero, size: size))
+  }
   private func screen(_ p: MaskPoint) -> CGPoint {
     let q = map.display(p)
     return CGPoint(x: rect.minX + q.x * rect.width, y: rect.minY + q.y * rect.height)
   }
   var body: some View {
     ZStack {
-      if let c=corrections.first(where:{$0.id==selected}) {
+      if let objectOverlay, pendingObject != nil {
+        Image(decorative: objectOverlay, scale: 1)
+          .resizable()
+          .frame(width: rect.width, height: rect.height)
+          .position(x: rect.midX, y: rect.midY)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+      if let c=corrections.first(where:{$0.id==selected}), c.objectMask == nil {
         Canvas { context, _ in
           context.drawLayer { layer in
             let strokes=[HealingTargetStroke(points:[c.targetCenter],radius:c.targetRadius,erase:false)]+(c.targetStrokes ?? [])
@@ -57,9 +81,39 @@ struct HealingGuides: View {
           .allowsHitTesting(false)
           circle(c, source: true)
         }
-        circle(c, source: false)
+        if c.objectMask != nil {
+          Button { onSelect(c.id) } label: {
+            Image(systemName: "sparkle")
+              .font(.system(size: 12, weight: .semibold))
+              .foregroundStyle(.mint)
+              .frame(width: 44, height: 44)
+              .contentShape(Circle())
+          }
+          .buttonStyle(.plain)
+          .position(screen(c.targetCenter))
+          .accessibilityLabel("Correction target")
+          .accessibilityIdentifier("healing-target-handle")
+        } else {
+          circle(c, source: false)
+        }
       }
     }.coordinateSpace(name: "healing-guides").allowsHitTesting(true)
+      .task(id: objectPreviewKey) {
+        objectOverlay = nil
+        guard let key = objectPreviewKey else { return }
+        let overlay = await Task.detached(priority: .userInitiated) { Self.makeOverlay(key) }.value
+        if !Task.isCancelled { objectOverlay = overlay }
+      }
+  }
+  private nonisolated static func makeOverlay(_ key: PreviewKey) -> CGImage? {
+    guard let matte = try? key.mask.image(in: key.extent, feather: 0.15) else { return nil }
+    let tint = CIImage(color: CIColor(red: 0.1, green: 0.95, blue: 0.75, alpha: 0.35)).cropped(to: key.extent)
+    let overlay = tint.applyingFilter("CIBlendWithMask", parameters: [
+      kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: key.extent),
+      kCIInputMaskImageKey: matte
+    ])
+    let mapped = GeometryRenderer.apply(overlay, settings: key.settings)
+    return CIContext(options: [.cacheIntermediates: false]).createCGImage(mapped, from: mapped.extent)
   }
   private func circle(_ c: ManualBlemishCorrection, source: Bool) -> some View {
     let center = source ? c.sourceCenter : c.targetCenter
@@ -88,7 +142,7 @@ struct HealingGuides: View {
             if dragging == nil {
               // The 44-point hit areas can overlap at fit zoom. Route to the
               // nearest visible handle, not whichever view is drawn last.
-              var candidates = corrections.map { ($0.id, false, $0.targetCenter) }
+              var candidates = corrections.filter { $0.objectMask == nil }.map { ($0.id, false, $0.targetCenter) }
               if let selected = corrections.first(where: { $0.id == selected && !hiddenSources.contains($0.id) }) {
                 candidates.append((selected.id, true, selected.sourceCenter))
               }

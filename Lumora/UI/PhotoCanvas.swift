@@ -26,6 +26,7 @@ struct PhotoCanvas: View {
     var onHealingPaint: (MaskPoint) -> Void = { _ in }
     var onHealingPaintEnd: () -> Void = {}
     var healingCorrections: [ManualBlemishCorrection] = []
+    var pendingEraserObject: ManualBlemishCorrection?
     var healingHiddenSources: Set<UUID> = []
     var healingSelectedID: UUID?
     var healingGeometry: HealingGeometry?
@@ -302,6 +303,7 @@ struct PhotoCanvas: View {
                 .overlay {
                     if healingActive, let map = healingGeometry, !showingOriginal {
                         HealingGuides(corrections: healingCorrections, selected: healingSelectedID, hiddenSources: healingHiddenSources,
+                            pendingObject: pendingEraserObject,
                             map: map, rect: sampledImageRect(viewSize: geometry.size,
                                 imageSize: CGSize(width: result.image.width, height: result.image.height),
                                 displayScale: displayScale, displayOffset: displayOffset),

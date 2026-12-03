@@ -10,6 +10,7 @@ struct ImageRepair: Codable, Sendable, Equatable, Identifiable {
     var id: UUID { correction.id }
 
     static func needsInpainting(_ correction: ManualBlemishCorrection) -> Bool {
+        if correction.objectMask != nil { return true }
         let bounds = HealingTargetMask.bounds(correction, extent: CGRect(x: 0, y: 0, width: 1000, height: 1000))
         return bounds.width * bounds.height > 3000 || max(bounds.width, bounds.height) > 85
     }

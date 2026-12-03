@@ -60,29 +60,53 @@ struct ManualHealingAnalysis: Sendable {
   func proposeRepair(at point: MaskPoint, radius: Double, existing: [ManualBlemishCorrection]) throws -> HealingProposal? {
     let r = max(2, radius * Double(min(width, height)))
     let tx = point.x * Double(width), ty = point.y * Double(height)
+    let directions = (0..<32).map { index in
+      let angle = Double(index) * .pi / 16
+      return SIMD2(cos(angle), sin(angle))
+    }
+    let footprint = CGRect(x: 0, y: 0, width: width, height: height)
+    let occupied = existing.filter(\.enabled).map { HealingTargetMask.bounds($0, extent: footprint) }
+    let targetRim = directions.map { direction -> SIMD3<Double>? in
+      let x = tx + direction.x * r * 1.35, y = ty + direction.y * r * 1.35
+      guard x >= 0, y >= 0, x < Double(width), y < Double(height) else { return nil }
+      return rgb(Int(x), Int(y))
+    }
     var candidates: [HealingCandidate] = []
     for ring in 0..<8 {
       try Task.checkCancellation()
       let distance = r * (2.5 + Double(ring) * 1.3)
       for index in 0..<32 {
-        let angle = Double(index) * .pi / 16
-        let sx = tx + cos(angle) * distance, sy = ty + sin(angle) * distance
+        let direction = directions[index]
+        let sx = tx + direction.x * distance, sy = ty + direction.y * distance
         guard sx >= r * 1.5, sy >= r * 1.5, sx < Double(width)-r*1.5, sy < Double(height)-r*1.5 else { continue }
         let source = self.point(sx, sy)
-        guard !existing.contains(where: {
-          HealingTargetMask.value(source, correction: $0, size: size) > 0.05
-        }) else { continue }
-        // Compare intact boundary rings, excluding the object to remove.
-        var error = 0.0
-        for sample in 0..<32 {
-          let a = Double(sample) * .pi / 16
-          let dx = cos(a) * r * 1.35, dy = sin(a) * r * 1.35
-          let delta = rgb(Int(tx+dx), Int(ty+dy)) - rgb(Int(sx+dx), Int(sy+dy))
-          error += abs(delta.x) + abs(delta.y) + abs(delta.z)
+        let sampleBounds = CGRect(x: sx - r * 1.35, y: Double(height) - sy - r * 1.35,
+                                  width: r * 2.7, height: r * 2.7)
+        guard !occupied.contains(where: { $0.intersects(sampleBounds) }) else { continue }
+        let sourceRim = directions.map { direction in
+          rgb(Int(sx + direction.x * r * 1.35), Int(sy + direction.y * r * 1.35))
         }
-        let score = error / 96 + distance / Double(max(width, height)) * 0.04
-        candidates.append(.init(center: source, score: score, luminance: score, chroma: 0,
-          texture: 0, edge: 0, skin: 1, anomaly: 0, repetition: 0, eligible: true))
+        var rimError = 0.0, count = 0.0
+        for (target, sample) in zip(targetRim, sourceRim) {
+          guard let target else { continue }
+          rimError += repairColorDistance(target, sample)
+          count += 1
+        }
+        guard count >= 8 else { continue }
+        rimError /= count
+        // A matching ring can surround a different object or a grey patch.
+        // On a uniform background, check the inside of the source as well.
+        let mean = sourceRim.reduce(SIMD3<Double>.zero, +) / Double(sourceRim.count)
+        let variation = sourceRim.reduce(0.0) { $0 + repairColorDistance($1, mean) } / Double(sourceRim.count)
+        var interiorError = repairColorDistance(rgb(Int(sx), Int(sy)), mean)
+        for angle in stride(from: 0, to: directions.count, by: 4) {
+          let d = directions[angle] * (r * 0.7)
+          interiorError += repairColorDistance(rgb(Int(sx+d.x), Int(sy+d.y)), mean)
+        }
+        let anomaly = max(0, interiorError / 9 - 2 * variation - 0.015)
+        let score = rimError + anomaly + distance / Double(max(width, height)) * 0.04
+        candidates.append(.init(center: source, score: score, luminance: rimError, chroma: 0,
+          texture: 0, edge: 0, skin: 1, anomaly: anomaly, repetition: 0, eligible: true))
       }
     }
     candidates.sort { $0.score < $1.score }
@@ -90,7 +114,15 @@ struct ManualHealingAnalysis: Sendable {
     var correction = ManualBlemishCorrection(targetCenter: point, targetRadius: radius,
       sourceCenter: best?.center ?? point, confidence: best.map { max(0, 1-$0.score/0.25) } ?? 0, faceWidthFraction: 1)
     correction.generalRepair = true
+    correction.version = 3
     return HealingProposal(correction: correction, candidates: Array(candidates.prefix(24)), targetMS: 0, sourceMS: 0)
+  }
+
+  private func repairColorDistance(_ lhs: SIMD3<Double>, _ rhs: SIMD3<Double>) -> Double {
+    let delta = lhs - rhs
+    let brightness = abs(luma(delta))
+    let color = (abs(delta.x - delta.y) + abs(delta.z - delta.y)) * 0.35
+    return brightness + color
   }
   private func index(_ x: Int, _ y: Int) -> Int {
     min(height - 1, max(0, y)) * width + min(width - 1, max(0, x))

@@ -389,6 +389,17 @@ actor RenderEngine {
         return try ManualHealingAnalysis.prepare(CIImage(cgImage: original), masks: nil, context: context)
     }
 
+    func prepareEraserObjectImage(url: URL, state: EditState) throws -> CGImage {
+        if sourceURL != url { clearCaches(); sourceURL = url }
+        let original = try preview(url: url, maximum: 1024, optics: state.renderingState.optics)
+        guard !state.repairs.isEmpty else { return original }
+        let input = try ImageRepairRenderer.apply(CIImage(cgImage: original), repairs: state.repairs)
+        guard let bitmap = context.createCGImage(input, from: input.extent, format: .RGBA8,
+                                                 colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        else { throw PhotoError.renderFailed }
+        return bitmap
+    }
+
     func generateRepair(url: URL, state: EditState, correction: ManualBlemishCorrection) throws -> ImageRepair {
         if sourceURL != url { clearCaches(); sourceURL = url }
         // Inpainting and depth inference must not retain their model workspaces together.

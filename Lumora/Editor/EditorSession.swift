@@ -76,6 +76,27 @@ final class EditorSession {
     var healingEraseZone = false
     var healingBrushRadius = 0.006
     var eraserBrushDiameter = 44.0
+    enum EraserMode: String, CaseIterable { case object, brush }
+    static var supportsEraserObjectMode: Bool {
+        if #available(iOS 27, *) { return true }
+        return false
+    }
+    private(set) var eraserMode: EraserMode = EditorSession.supportsEraserObjectMode ? .object : .brush
+    private(set) var pendingEraserObject: ManualBlemishCorrection?
+    @ObservationIgnored private let eraserObjectDetector = EraserObjectDetector()
+    var eraserObjectMode: Bool { healingGeneral && eraserMode == .object }
+    var healingProgressTitle: String {
+        if pendingEraserObject != nil { return String(localized: "Reconstructing background…") }
+        if eraserObjectMode { return String(localized: "Selecting object…") }
+        return String(localized: "Preparing correction…")
+    }
+    func setEraserMode(_ mode: EraserMode) {
+        guard Self.supportsEraserObjectMode, eraserMode != mode else { return }
+        let reopen = healingActive && healingGeneral
+        if reopen { closeHealing() }
+        eraserMode = mode
+        if reopen { toggleHealing(general: true) }
+    }
     var healingViewportSize = CGSize.zero
     func healingDiameter(_ correction: ManualBlemishCorrection) -> Double {
         healingGeometry?.brushDiameter(radius: correction.targetRadius, at: correction.targetCenter,
@@ -140,14 +161,16 @@ final class EditorSession {
     func closeHealing() {
         finishInteraction(); healingToken &+= 1; healingTask?.cancel()
         healingActive = false; healingPaintZone = false; healingDrawing = false; healingPreparing = false; healingAnalysis = nil
-        selectedHealingID = nil; healingCandidates = []; healingNotice = nil
+        pendingEraserObject = nil; selectedHealingID = nil; healingCandidates = []; healingNotice = nil
     }
     func toggleHealing(general: Bool = false) {
         if healingActive { closeHealing(); return }
         guard let sourceURL, let id = document?.id else { return }
         healingGeneral = general
-        healingActive = true; showingOriginal = false; healingPreparing = true
+        healingActive = true; showingOriginal = false
         selectedHealingID = healingCorrections.last?.id
+        if eraserObjectMode { return }
+        healingPreparing = true
         healingToken &+= 1; let token = healingToken, snapshot = state
         let inputSnapshot = healingInputState
         healingTask = Task {
@@ -176,6 +199,10 @@ final class EditorSession {
         guard let map = healingGeometry, !healingPreparing, let id = document?.id else { return }
         let point = map.canonical(visible)
         guard (0...1).contains(point.x), (0...1).contains(point.y) else { return }
+        if eraserObjectMode {
+            eraseObject(at: point, documentID: id)
+            return
+        }
         let existing = healingCorrections
         if let hit = existing.reversed().first(where: {
             hypot((point.x-$0.targetCenter.x)*map.inputSize.width,(point.y-$0.targetCenter.y)*map.inputSize.height)
@@ -224,8 +251,53 @@ final class EditorSession {
             }
         }
     }
+    private func eraseObject(at point: MaskPoint, documentID: UUID) {
+        guard let sourceURL else { return }
+        guard repairModelInstalled else {
+            healingNotice = InpaintingError.modelMissing.localizedDescription
+            return
+        }
+        healingPreparing = true
+        healingNotice = nil
+        healingToken &+= 1
+        let token = healingToken, snapshot = state
+        healingTask = Task {
+            defer {
+                if token == healingToken {
+                    pendingEraserObject = nil
+                    healingPreparing = false
+                }
+            }
+            do {
+                let image = try await engine.prepareEraserObjectImage(url: sourceURL, state: snapshot)
+                guard token == healingToken, document?.id == documentID, state == snapshot else { return }
+                let mask = try await eraserObjectDetector.detect(at: point, in: image)
+                try Task.checkCancellation()
+                guard token == healingToken, document?.id == documentID, state == snapshot else { return }
+                guard let mask else {
+                    healingNotice = String(localized: "No object found here. Use Brush for small details.")
+                    return
+                }
+                var correction = ManualBlemishCorrection(targetCenter: point, targetRadius: 0.01, sourceCenter: point)
+                correction.generalRepair = true
+                correction.version = 3
+                correction.objectMask = mask
+                pendingEraserObject = correction
+                let repair = try await engine.generateRepair(url: sourceURL, state: snapshot, correction: correction)
+                try Task.checkCancellation()
+                guard token == healingToken, document?.id == documentID, state == snapshot else { return }
+                history.begin(String(localized: "Remove object"), state: state)
+                state.repairs.append(repair)
+                selectedHealingID = correction.id
+                healingCandidates = []
+                history.commit(state); persist(); requestRender(.high)
+            } catch is CancellationError {} catch {
+                if token == healingToken { healingNotice = error.localizedDescription }
+            }
+        }
+    }
     func moveHealing(_ id: UUID, source: Bool, visible: MaskPoint) {
-        guard let map = healingGeometry else { return }
+        guard let map = healingGeometry, healingCorrections.first(where: { $0.id == id })?.objectMask == nil else { return }
         let point = map.canonical(visible).validated
         changeHealing(id) { c in
             if source { c.sourceCenter = point; c.confidence = 0; c.manualSource = true } else { c.moveTarget(to:point) }
@@ -242,7 +314,7 @@ final class EditorSession {
         if !interacting { history.commit(state); persist() }
     }
     func paintHealing(_ visible: MaskPoint) {
-        guard healingActive, healingPaintZone, let map=healingGeometry, let c=selectedHealing else {return}
+        guard healingActive, healingPaintZone, let map=healingGeometry, let c=selectedHealing, c.objectMask == nil else {return}
         let point=map.canonical(visible)
         guard (0...1).contains(point.x), (0...1).contains(point.y) else {return}
         let radius = healingGeneral ? map.brushRadius(diameter: eraserBrushDiameter, at: visible,

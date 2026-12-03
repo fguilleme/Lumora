@@ -1640,3 +1640,15 @@
 "The preset crop stays fixed between 1% and 100%. At 0%, the original crop is restored." = "The preset crop stays fixed between 1% and 100%. At 0%, the original crop is restored.";
 "Hold Apply to blend the rendered photo before and after the preset. 0% restores the starting image; 100% gives the complete preset. The starting image is remembered after Apply and when reopening the photo. A preset crop stays fixed between 1% and 100%." = "Hold Apply to blend the rendered photo before and after the preset. 0% restores the starting image; 100% gives the complete preset. The starting image is remembered after Apply and when reopening the photo. A preset crop stays fixed between 1% and 100%.";
 "Too many successive preset blends. Undo an earlier preset before adjusting another." = "Too many successive preset blends. Undo an earlier preset before adjusting another.";
+
+// Eraser object selection
+"Eraser mode" = "Eraser mode";
+"Object" = "Object";
+"Remove object" = "Remove object";
+"Selecting object…" = "Selecting object…";
+"Reconstructing background…" = "Reconstructing background…";
+"No object found here. Use Brush for small details." = "No object found here. Use Brush for small details.";
+"Object selection is unavailable. Use Brush to mark the area." = "Object selection is unavailable. Use Brush to mark the area.";
+"Tap the object you want to remove." = "Tap the object you want to remove.";
+"Object removal needs the offline repair model." = "Object removal needs the offline repair model.";
+"On iOS 27, tap an object to select it with Vision and reconstruct the background on your device. Use Brush for small details or if Vision cannot isolate the object." = "On iOS 27, tap an object to select it with Vision and reconstruct the background on your device. Use Brush for small details or if Vision cannot isolate the object.";

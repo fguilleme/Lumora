@@ -6,6 +6,14 @@ struct SmartEraserView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                if EditorSession.supportsEraserObjectMode {
+                    Picker("Eraser mode", selection: Binding(get: { session.eraserMode }, set: session.setEraserMode)) {
+                        Text("Object").tag(EditorSession.EraserMode.object)
+                        Text("Brush").tag(EditorSession.EraserMode.brush)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("eraser-mode")
+                }
                 if let selected = session.selectedHealing,
                    let repair = session.state.repairs.first(where: { $0.id == selected.id }) {
                     Label(repair.usesInpainting ? "Offline reconstruction" : "Local source",
@@ -13,7 +21,7 @@ struct SmartEraserView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ManualHealingControls(session: session, general: true)
-                if session.healingActive && session.selectedHealing == nil {
+                if session.healingActive && !session.eraserObjectMode && session.selectedHealing == nil {
                     LinearAdjustmentControl(parameters: [
                         .init(id: "eraser-size", title: String(localized: "Size"),
                               value: session.eraserBrushDiameter, range: 12...160,
@@ -30,7 +38,9 @@ struct SmartEraserView: View {
                     }
                     .disabled(session.downloadingRepairModel)
                     .accessibilityIdentifier("eraser-download-model")
-                    Text("Small areas use a local source. Larger areas use the offline reconstruction model.")
+                    Text(session.eraserMode == .object
+                         ? "Object removal needs the offline repair model."
+                         : "Small areas use a local source. Larger areas use the offline reconstruction model.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if session.downloadingRepairModel {

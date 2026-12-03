@@ -17,6 +17,15 @@ struct ManualBlemishCorrection: Codable, Sendable, Equatable, Identifiable {
   var targetStrokes: [HealingTargetStroke]?
   var manualSource: Bool?
   var generalRepair: Bool?
+  var objectMask: EraserObjectMask?
+
+  /// New eraser strokes cover the entire marked radius. Their transition
+  /// extends a short distance outside it. Existing repairs keep their saved edge.
+  func maskShape(radius: Double) -> (radius: Double, feather: Double) {
+    guard generalRepair == true, version >= 3 else { return (radius, feather) }
+    let margin = feather * 0.28
+    return (radius * (1 + margin), margin / (1 + margin))
+  }
   mutating func moveTarget(to point: MaskPoint) {
     let dx=point.x-targetCenter.x, dy=point.y-targetCenter.y
     targetStrokes = targetStrokes?.map { stroke in

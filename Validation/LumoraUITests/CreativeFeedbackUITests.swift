@@ -94,6 +94,7 @@ final class CreativeFeedbackUITests: XCTestCase {
         app.launch()
         let toggle = app.buttons["manual-healing-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30))
+        useEraserBrush(in: app)
         toggle.tap()
         let canvas = app.descendants(matching: .any)["photo-canvas"].firstMatch
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
@@ -124,6 +125,7 @@ final class CreativeFeedbackUITests: XCTestCase {
         app.launch()
         let toggle = app.buttons["manual-healing-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30))
+        useEraserBrush(in: app)
         let download = app.buttons["eraser-download-model"]
         if download.exists {
             download.tap()
@@ -154,5 +156,59 @@ final class CreativeFeedbackUITests: XCTestCase {
         capture("Finger size eraser after zoom", app: app)
         app.buttons["Undo"].tap()
         XCTAssertTrue(target.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor private func useEraserBrush(in app: XCUIApplication) {
+        let mode = app.segmentedControls["eraser-mode"]
+        if mode.exists { mode.buttons["Brush"].tap() }
+    }
+
+    @MainActor func testEraserObjectModeDefaultsToObjectAndKeepsBrushControls() throws {
+        guard #available(iOS 27, *) else { throw XCTSkip("Object mode requires iOS 27.") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--app-store-image", "EraserFixture.png", "--app-store-panel", "Smart Eraser",
+                               "-AppleLanguages", "(en)"]
+        app.launch()
+        let mode = app.segmentedControls["eraser-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 30))
+        XCTAssertTrue(mode.buttons["Object"].isSelected)
+        app.buttons["manual-healing-toggle"].tap()
+        XCTAssertTrue(app.staticTexts["Tap the object you want to remove."].exists)
+        XCTAssertFalse(app.buttons["adjustment-value-entry"].exists)
+        useEraserBrush(in: app)
+        XCTAssertTrue(mode.buttons["Brush"].isSelected)
+        XCTAssertTrue(app.buttons["adjustment-value-entry"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testEraserReconstructsTheObjectSelectedByVision() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Vision segmentation requires a physical device for this fixture.")
+        #else
+        guard #available(iOS 27, *) else { throw XCTSkip("Object mode requires iOS 27.") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--app-store-image", "DetailFeedback.jpg", "--app-store-panel", "Smart Eraser",
+                               "-AppleLanguages", "(en)"]
+        app.launch()
+        let toggle = app.buttons["manual-healing-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30))
+        let download = app.buttons["eraser-download-model"]
+        if download.exists {
+            download.tap()
+            XCTAssertTrue(download.waitForNonExistence(timeout: 150))
+        }
+        toggle.tap()
+        let canvas = app.descendants(matching: .any)["photo-canvas"].firstMatch
+        canvas.coordinate(withNormalizedOffset: .init(dx: 0.49, dy: 0.45)).tap()
+        let target = app.descendants(matching: .any)["healing-target-handle"].firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Offline reconstruction"].exists)
+        XCTAssertFalse(app.buttons["healing-zone-mode"].exists)
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(target.waitForNonExistence(timeout: 5))
+        app.buttons["Redo"].tap()
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        #endif
     }
 }

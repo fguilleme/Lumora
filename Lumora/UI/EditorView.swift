@@ -197,6 +197,7 @@ struct EditorView: View {
                             onHealingPaint: session.paintHealing,
                             onHealingPaintEnd: session.endHealingStroke,
                             healingCorrections: session.healingCorrections,
+                            pendingEraserObject: session.pendingEraserObject,
                             healingHiddenSources: Set(session.state.repairs.filter(\.usesInpainting).map(\.id)),
                             healingSelectedID: session.selectedHealingID,
                             healingGeometry: session.healingGeometry,

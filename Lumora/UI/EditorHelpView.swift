@@ -314,6 +314,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
             ])]
         case .repair:
             return [HelpSection("Smart Eraser", [
+                HelpItem("Object", "On iOS 27, tap an object to select it with Vision and reconstruct the background on your device. Use Brush for small details or if Vision cannot isolate the object."),
                 HelpItem("Target area", "Use Size before tapping, then Edit correction area to paint the shape. The method is selected automatically from the area and source match."),
                 HelpItem("Offline reconstruction", "The LaMa model is downloaded once. Photos stay on the device. Reconstruction uses the surrounding image and may need a smaller area on complex scenes."),
                 HelpItem("Undo and redo", "Corrections are saved separately from the original and can be removed or undone.")

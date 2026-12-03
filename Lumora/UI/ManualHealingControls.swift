@@ -17,15 +17,16 @@ struct ManualHealingControls: View {
           .buttonStyle(.bordered).tint(session.healingActive ? .mint : .secondary)
           .accessibilityAddTraits(session.healingActive ? .isSelected : [])
           .accessibilityIdentifier("manual-healing-toggle")
-          .accessibilityValue(session.healingPreparing ? String(localized: "Preparing correction…") : String(localized: "Ready"))
-        if session.healingPreparing { AnimatedLoadingMessage("Preparing correction…", compact: true) }
+          .accessibilityValue(session.healingPreparing ? session.healingProgressTitle : String(localized: "Ready"))
+        if session.healingPreparing { AnimatedLoadingMessage(session.healingProgressTitle, compact: true) }
         Spacer()
         if session.healingActive {
           Button("Done") { session.closeHealing() }.buttonStyle(.bordered)
         }
       }
       if session.healingActive {
-        Text(general ? "Tap an object to remove it. Adjust the area or move the source if needed."
+        Text(general ? (session.eraserObjectMode ? "Tap the object you want to remove."
+                        : "Tap an object to remove it. Adjust the area or move the source if needed.")
              : "Tap an imperfection. Drag the target or source to adjust.")
           .font(.caption).foregroundStyle(.secondary)
         if let notice = session.healingNotice {
@@ -42,15 +43,17 @@ struct ManualHealingControls: View {
             Text("Check the source: low confidence or manually moved.")
               .font(.caption).foregroundStyle(.orange)
           }
-          Toggle(isOn: Binding(get:{session.healingPaintZone},set:{session.endHealingStroke();session.healingPaintZone=$0})) {
-            if session.healingPaintZone {
-              Label("Finish editing area", systemImage: "checkmark")
-            } else {
-              Label("Edit correction area", systemImage: "pencil.tip.crop.circle")
+          if c.objectMask == nil {
+            Toggle(isOn: Binding(get:{session.healingPaintZone},set:{session.endHealingStroke();session.healingPaintZone=$0})) {
+              if session.healingPaintZone {
+                Label("Finish editing area", systemImage: "checkmark")
+              } else {
+                Label("Edit correction area", systemImage: "pencil.tip.crop.circle")
+              }
             }
+              .toggleStyle(.button).accessibilityIdentifier("healing-zone-mode")
           }
-            .toggleStyle(.button).accessibilityIdentifier("healing-zone-mode")
-          if session.healingPaintZone {
+          if session.healingPaintZone && c.objectMask == nil {
             Picker("Brush operation",selection:Binding(get:{session.healingEraseZone},set:{session.endHealingStroke();session.healingEraseZone=$0})) {
               Text("Add").tag(false);Text("Erase").tag(true)
             }.pickerStyle(.segmented)
@@ -93,10 +96,13 @@ struct ManualHealingControls: View {
       .accessibilityIdentifier("healing-controls")
       .accessibilityValue(String(session.healingCorrections.count))
       .onChange(of:session.selectedHealing?.id) { _, id in
-        if id == nil { session.endHealingStroke(); session.healingPaintZone=false }
+        if id == nil || session.selectedHealing?.objectMask != nil { session.endHealingStroke(); session.healingPaintZone=false }
       }
   }
   private func parameters(_ correction: ManualBlemishCorrection) -> [LinearAdjustmentParameter] {
+    let strength = LinearAdjustmentParameter(id: "healing-strength", title: String(localized: "Strength"),
+      value: correction.strength, range: 0...100, step: 1, precision: 0, resetValue: 100)
+    if correction.objectMask != nil { return [strength] }
     var result: [LinearAdjustmentParameter] = []
     if session.healingPaintZone {
       result += [
@@ -113,7 +119,7 @@ struct ManualHealingControls: View {
         range: general ? 12...max(160, session.healingDiameter(correction)) : 0.1...5,
         step: general ? 1 : 0.1, precision: general ? 0 : 1, unit: general ? " pt" : "",
         resetValue: general ? 44 : 0.8),
-      .init(id: "healing-strength", title: String(localized: "Strength"), value: correction.strength, range: 0...100, step: 1, precision: 0, resetValue: 100)
+      strength
     ]
     return result
   }

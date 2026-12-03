@@ -212,3 +212,68 @@ private func renderedPixels(_ image: CIImage) -> [Float] {
         #expect(pixels.allSatisfy { $0.isFinite })
     }
 }
+
+@Test func eraserCoversTheMarkedEdgeWithoutDesaturatingTheReplacement() throws {
+    let bounds = CGRect(x: 0, y: 0, width: 128, height: 128)
+    let background = CIImage(color: CIColor(red: 0.06, green: 0.35, blue: 0.21)).cropped(to: bounds)
+    let object = CIImage(color: CIColor(red: 0.26, green: 0.26, blue: 0.26))
+        .cropped(to: CGRect(x: 52, y: 60, width: 24, height: 8))
+    let image = object.composited(over: background)
+    var correction = ManualBlemishCorrection(targetCenter: .init(x: 0.5, y: 0.5),
+        targetRadius: 13.0 / 128, sourceCenter: .init(x: 0.22, y: 0.5))
+    correction.generalRepair = true
+    let old = try ImageRepairRenderer.apply(image, repairs: [.init(correction: correction)])
+    correction.version = 3
+    let updated = try ImageRepairRenderer.apply(image, repairs: [.init(correction: correction)])
+    let reference = renderedPixels(background)
+    let oldPixels = renderedPixels(old), newPixels = renderedPixels(updated)
+    let edge = (64 * 128 + 75) * 4
+    let outside = (64 * 128 + 83) * 4
+    #expect(abs(oldPixels[edge] - reference[edge]) > 0.025)
+    for component in 0..<4 {
+        #expect(abs(newPixels[edge + component] - reference[edge + component]) < 0.004)
+        #expect(abs(newPixels[outside + component] - reference[outside + component]) < 0.0001)
+    }
+}
+
+@Test func eraserRejectsGraySourceInteriorEvenWhenItsPerimeterMatches() throws {
+    let size = 160
+    let color: [Float] = [0.07, 0.32, 0.19, 1]
+    let gray: [Float] = [0.25, 0.25, 0.25, 1]
+    var pixels = [Float]()
+    for y in 0..<size {
+        for x in 0..<size {
+            let object = hypot(Double(x - 80), Double(y - 80)) < 9
+            let distractor = hypot(Double(x - 105), Double(y - 80)) < 10
+            pixels.append(contentsOf: object || distractor ? gray : color)
+        }
+    }
+    let analysis = ManualHealingAnalysis(width: size, height: size, pixels: pixels, skin: [], faceWidthFraction: 0)
+    let proposal = try #require(try analysis.proposeRepair(at: .init(x: 0.5, y: 0.5),
+        radius: 10.0 / 160, existing: []))
+    #expect(proposal.correction.confidence > 0.85)
+    let source = proposal.correction.sourceCenter
+    #expect(hypot(source.x * 160 - 105, source.y * 160 - 80) >= 20)
+}
+
+@Test func offlineEraserMaskCoversTheMarkedEdgeAtFullStrength() throws {
+    let extent = CGRect(x: 0, y: 0, width: 128, height: 128)
+    let original = CIImage(color: .gray).cropped(to: extent)
+    let repaired = CIImage(color: CIColor(red: 0.05, green: 0.45, blue: 0.24)).cropped(to: extent)
+    let ci = CIContext()
+    let data = try #require(ci.pngRepresentation(of: repaired, format: .RGBA8,
+        colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!))
+    var correction = ManualBlemishCorrection(targetCenter: .init(x: 0.5, y: 0.5),
+        targetRadius: 13.0 / 128, sourceCenter: .init(x: 0.5, y: 0.5))
+    correction.generalRepair = true
+    correction.version = 3
+    let repair = ImageRepair(correction: correction, patchPNG: data,
+        patchRect: CGRect(x: 0, y: 0, width: 1, height: 1), usesInpainting: true)
+    let updated = try ImageRepairRenderer.apply(original, repairs: [repair])
+    let expected = renderedPixels(try #require(CIImage(data: data)))
+    let actual = renderedPixels(updated)
+    let edge = (64 * 128 + 75) * 4
+    let outside = (64 * 128 + 85) * 4
+    #expect(abs(actual[edge + 1] - expected[edge + 1]) < 0.004)
+    #expect(actual[outside + 1] == renderedPixels(original)[outside + 1])
+}

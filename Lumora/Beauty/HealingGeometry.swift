@@ -9,9 +9,11 @@ struct HealingGeometry {
   private var inverse: [Double]
   let inputSize: CGSize
   let outputSize: CGSize
+  let settings: GeometrySettings
   init(size: CGSize, settings raw: GeometrySettings) {
     inputSize = size
     let s = raw.validated
+    settings = s
     var matrix = [1.0, 0, 0, 0, 1, 0, 0, 0, 1]
     var e = CGRect(origin: .zero, size: size)
     func multiply(_ a: [Double], _ b: [Double]) -> [Double] {

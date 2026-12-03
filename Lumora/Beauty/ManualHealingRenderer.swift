@@ -13,12 +13,32 @@ enum ManualHealingRenderer {
       extern "C" { namespace coreimage {
       [[ stitchable ]] float4 manualHeal(sampler original, sampler low, sampler previous, sampler targetMask,
           float2 target, float2 source, float radius, float feather, float strength,
-          float mode, float generalRepair, destination dest) {
+          float mode, float generalRepair, float eraserVersion, destination dest) {
           float2 p = dest.coord();
           float mask=targetMask.sample(targetMask.transform(p)).r;
           if (mode == 0.0 && mask <= 0.0)
               return previous.sample(previous.transform(p));
           float4 c = unpremultiply(original.sample(original.transform(p)));
+          if (generalRepair > 0.5 && eraserVersion >= 3.0 && mode == 0.0) {
+              // Estimate one colour offset from the same clean perimeter used
+              // to choose the source. Never sample the blemish or its blur.
+              float3 difference=float3(0);
+              float count=0.0;
+              for (int i=0;i<16;++i) {
+                  float a=float(i)*6.28318530718/16.0;
+                  float2 offset=radius*1.35*float2(cos(a),sin(a));
+                  float4 t=original.sample(original.transform(target+offset));
+                  float4 s=original.sample(original.transform(source+offset));
+                  if (t.a > 0.99 && s.a > 0.99) {
+                      difference+=clamp(t.rgb-s.rgb,-0.15,0.15);
+                      count+=1.0;
+                  }
+              }
+              float4 picked=unpremultiply(original.sample(original.transform(p+source-target)));
+              float3 prior=unpremultiply(previous.sample(previous.transform(p))).rgb;
+              float3 repaired=max(float3(0),picked.rgb+difference/max(count,1.0));
+              return premultiply(float4(mix(prior,repaired,mask*strength*picked.a),c.a));
+          }
           float3 lt = unpremultiply(low.sample(low.transform(p))).rgb;
           float2 q = p + source - target;
           float3 ls = unpremultiply(low.sample(low.transform(q))).rgb;
@@ -114,8 +134,9 @@ enum ManualHealingRenderer {
     let ring = CGRect(x: t.x - r * 1.85, y: t.y - r * 1.85, width: r * 3.7, height: r * 3.7)
     // Every output pixel evaluates both complete sampling rings. A small CI
     // tile still needs the entire source ring, not just its translated pixels.
-    let sourceRing = CGRect(x: s.x - r * 0.85, y: s.y - r * 0.85,
-                            width: r * 1.7, height: r * 1.7)
+    let sourceRingRadius = c.generalRepair == true && c.version >= 3 ? r * 1.35 : r * 0.85
+    let sourceRing = CGRect(x: s.x - sourceRingRadius, y: s.y - sourceRingRadius,
+                            width: sourceRingRadius * 2, height: sourceRingRadius * 2)
     guard let kernel,
       let result = kernel.apply(
         extent: mode == 0 ? e : patch,
@@ -129,7 +150,8 @@ enum ManualHealingRenderer {
         arguments: [
           input, low.cropped(to: e), previous ?? input, mask, CIVector(cgPoint: t), CIVector(cgPoint: s),
           r, c.feather,
-          c.strength / 100 * min(100, max(0, amount)) / 100, Double(mode), c.generalRepair == true ? 1.0 : 0.0,
+          c.strength / 100 * min(100, max(0, amount)) / 100, Double(mode),
+          c.generalRepair == true ? 1.0 : 0.0, Double(c.version),
         ])
     else { throw PhotoError.renderFailed }
     return result.cropped(to: mode == 0 ? e : patch)

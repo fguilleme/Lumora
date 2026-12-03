@@ -1648,3 +1648,15 @@
 "The preset crop stays fixed between 1% and 100%. At 0%, the original crop is restored." = "Le cadrage du préréglage reste fixe entre 1 % et 100 %. À 0 %, le cadrage de départ est rétabli.";
 "Hold Apply to blend the rendered photo before and after the preset. 0% restores the starting image; 100% gives the complete preset. The starting image is remembered after Apply and when reopening the photo. A preset crop stays fixed between 1% and 100%." = "Maintenez Appliquer pour mélanger les rendus avant et après le préréglage. À 0 %, vous retrouvez l’image de départ ; à 100 %, le préréglage complet. Le point de départ est conservé après Appliquer et à la réouverture de la photo. Le cadrage du préréglage reste fixe entre 1 % et 100 %.";
 "Too many successive preset blends. Undo an earlier preset before adjusting another." = "Trop de mélanges de préréglages successifs. Annulez un préréglage précédent avant d’en doser un autre.";
+
+// Eraser object selection
+"Eraser mode" = "Mode de la gomme";
+"Object" = "Objet";
+"Remove object" = "Supprimer l’objet";
+"Selecting object…" = "Sélection de l’objet…";
+"Reconstructing background…" = "Reconstruction du fond…";
+"No object found here. Use Brush for small details." = "Aucun objet détecté ici. Utilisez Pinceau pour les petits détails.";
+"Object selection is unavailable. Use Brush to mark the area." = "La sélection d’objet est indisponible. Utilisez Pinceau pour marquer la zone.";
+"Tap the object you want to remove." = "Touchez l’objet à supprimer.";
+"Object removal needs the offline repair model." = "La suppression d’objets nécessite le modèle de retouche hors ligne.";
+"On iOS 27, tap an object to select it with Vision and reconstruct the background on your device. Use Brush for small details or if Vision cannot isolate the object." = "Sous iOS 27, touchez un objet pour le sélectionner avec Vision et reconstruire le fond sur votre appareil. Utilisez Pinceau pour les petits détails ou si Vision ne parvient pas à isoler l’objet.";
