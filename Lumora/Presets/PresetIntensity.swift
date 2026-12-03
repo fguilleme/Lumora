@@ -1,85 +1,90 @@
 import Foundation
+import CoreImage
+import CoreImage.CIFilterBuiltins
 
-/// Interpolate from a fixed before/after pair so repeated drags never accumulate.
+/// Immutable snapshots keep the amount independent of parameter values and Undo history.
+/// Reference storage permits nested recipes without recursively sized EditState values.
+final class PresetRenderBlend: Codable, Sendable, Equatable {
+    let before: EditState
+    let after: EditState
+    let percent: Double
+    let presetID: UUID?
+    let maskID: UUID?
+
+    init(before: EditState, after: EditState, percent: Double, presetID: UUID? = nil, maskID: UUID? = nil) {
+        self.before = before; self.after = after
+        self.percent = percent.isFinite ? min(100, max(0, percent)) : 100
+        self.presetID = presetID; self.maskID = maskID
+    }
+    static func == (lhs: PresetRenderBlend, rhs: PresetRenderBlend) -> Bool {
+        if lhs === rhs { return true }
+        return lhs.percent == rhs.percent && lhs.presetID == rhs.presetID && lhs.maskID == rhs.maskID
+            && lhs.before == rhs.before && lhs.after == rhs.after
+    }
+    func target(in current: EditState) -> EditState {
+        if percent <= 0 { return after }
+        var result = current
+        result.presetBlend = after.presetBlend
+        return result
+    }
+    func matches(_ current: EditState) -> Bool {
+        var visible = current
+        visible.presetBlend = percent <= 0 ? before.presetBlend : after.presetBlend
+        return visible == (percent <= 0 ? before : after)
+    }
+    var renderCount: Int {
+        if percent <= 0 { return before.presetRenderCount }
+        if percent >= 100 { return after.presetRenderCount }
+        return before.presetRenderCount + after.presetRenderCount
+    }
+}
+
+extension EditState {
+    var presetRenderCount: Int { presetBlend?.renderCount ?? 1 }
+
+    /// Remove completed wrapper recipes from snapshots: normal preset browsing
+    /// must not build an ever-growing tree of previous 100% presets.
+    var compactPresetState: EditState {
+        guard let blend = presetBlend else { return self }
+        if blend.percent >= 100 { return blend.target(in: self).compactPresetState }
+        if blend.percent <= 0 {
+            var result = self
+            result.presetBlend = blend.before.presetBlend
+            return result.compactPresetState
+        }
+        return self
+    }
+}
+
 enum PresetIntensity {
+    /// Blend the completed visible images, rather than interpolating nonlinear
+    /// photographic controls. Match the editor's visible Display P3 output,
+    /// including endpoint clipping, so an overexposed preset still fades visually.
+    static func mix(_ before: CIImage, _ after: CIImage, percent: Double) throws -> CIImage {
+        if percent <= 0 { return before }
+        if percent >= 100 { return after }
+        guard let space = CGColorSpace(name: CGColorSpace.displayP3),
+              let first = before.matchedFromWorkingSpace(to: space),
+              let last = after.matchedFromWorkingSpace(to: space) else { throw PhotoError.renderFailed }
+        let limits = ["inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 0),
+                      "inputMaxComponents": CIVector(x: 1, y: 1, z: 1, w: 1)]
+        let dissolve = CIFilter.dissolveTransition()
+        dissolve.inputImage = first.applyingFilter("CIColorClamp", parameters: limits)
+        dissolve.targetImage = last.applyingFilter("CIColorClamp", parameters: limits)
+        dissolve.time = Float(percent / 100)
+        guard let output = dissolve.outputImage?.matchedToWorkingSpace(from: space) else { throw PhotoError.renderFailed }
+        return output.cropped(to: after.extent)
+    }
     static func canBlend(_ before: EditState, _ after: EditState) -> Bool {
-        after.creative.effects.count + before.creative.effects.filter { old in
-            !after.creative.effects.contains { $0.id == old.id }
-        }.count <= 32
+        before.compactPresetState.presetRenderCount + after.compactPresetState.presetRenderCount <= 16
     }
-    static func state(from before: EditState, to after: EditState, percent: Double) -> EditState {
-        let t = percent.isFinite ? min(1, max(0, percent / 100)) : 1
-        if t == 0 { return before }
-        if t == 1 { return after }
-        func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * t }
-        var result = after
-        for adjustment in Adjustment.allCases { result[adjustment] = mix(before[adjustment], after[adjustment]) }
-        for channel in CurveChannel.allCases {
-            let a = before.curves[channel], b = after.curves[channel]
-            if a == b { continue }
-            let points = (0..<ToneCurve.maximumPoints).map { index -> CurvePoint in
-                let x = Double(index) / Double(ToneCurve.maximumPoints - 1)
-                return CurvePoint(x: x, y: mix(a.evaluate(x), b.evaluate(x)))
-            }
-            result.curves[channel] = ToneCurve(points: points)
-        }
-        for channel in MixerChannel.allCases {
-            for component in MixerComponent.allCases {
-                result.colorMixer[channel][component] = mix(before.colorMixer[channel][component], after.colorMixer[channel][component])
-            }
-        }
-        for range in GradingRange.allCases {
-            let a = before.colorGrading[range], b = after.colorGrading[range]
-            // Neutral wheels inherit the chromatic wheel's hue rather than rotating through red.
-            let startHue = a.saturation == 0 ? b.hue : a.hue
-            let endHue = b.saturation == 0 ? a.hue : b.hue
-            let delta = (endHue - startHue + 540).truncatingRemainder(dividingBy: 360) - 180
-            result.colorGrading[range] = GradingWheel(hue: startHue + delta * t,
-                saturation: mix(a.saturation, b.saturation), luminance: mix(a.luminance, b.luminance))
-        }
-        result.colorGrading.blending = mix(before.colorGrading.blending, after.colorGrading.blending)
-        result.colorGrading.balance = mix(before.colorGrading.balance, after.colorGrading.balance)
-        for adjustment in EffectAdjustment.allCases { result.effects[adjustment] = mix(before.effects[adjustment], after.effects[adjustment]) }
-        if before.effects.grainSize != after.effects.grainSize {
-            result.effects.grainSize = mix(before.effects.grainSettings.size, after.effects.grainSettings.size)
-        }
-        if before.effects.grainIrregularity != after.effects.grainIrregularity {
-            result.effects.grainIrregularity = mix(before.effects.grainSettings.irregularity, after.effects.grainSettings.irregularity)
-        }
-        for adjustment in DetailAdjustment.allCases { result.detail[adjustment] = mix(before.detail[adjustment], after.detail[adjustment]) }
-        for adjustment in OpticsAdjustment.allCases { result.optics[adjustment] = mix(before.optics[adjustment], after.optics[adjustment]) }
-
-        result.creative.effects = blendedEffects(before.creative.effects, after.creative.effects, t: t)
-        // Geometry and mask shapes remain the preset's exact geometry at nonzero strength.
-        // Their photographic adjustments still follow the percentage.
-        for index in result.masks.indices {
-            let target = after.masks[index]
-            let source = before.masks.first { $0.id == target.id }
-            let local = state(from: source?.adjustments.editState ?? EditState(),
-                              to: target.adjustments.editState, percent: percent)
-            result.masks[index].adjustments = LocalAdjustmentState(editState: local)
-        }
-        return result.validated
-    }
-
-    private static func blendedEffects(_ before: [CreativeEffect], _ after: [CreativeEffect], t: Double) -> [CreativeEffect] {
-        if before == after { return after }
-        // Shared identities retain their position and interpolate their controls.
-        let retained = before.filter { old in !after.contains { $0.id == old.id } }.map { old in
-            var value = old
-            value.opacity *= 1 - t
-            return value
-        }
-        let added = after.map { target in
-            var value = target
-            if let source = before.first(where: { $0.id == target.id && $0.kind == target.kind }) {
-                value.opacity = source.opacity + (target.opacity - source.opacity) * t
-                for parameter in target.kind.descriptor.parameters where parameter.id != "style" {
-                    value[parameter.id] = source[parameter.id] + (target[parameter.id] - source[parameter.id]) * t
-                }
-            } else { value.opacity *= t }
-            return value
-        }
-        return retained + added
+    static func state(from before: EditState, to after: EditState, percent: Double,
+                      presetID: UUID? = nil, maskID: UUID? = nil) -> EditState {
+        let percent = percent.isFinite ? min(100, max(0, percent)) : 100
+        let source = before.compactPresetState, target = after.compactPresetState
+        var result = percent <= 0 ? source : target
+        result.presetBlend = PresetRenderBlend(before: source, after: target, percent: percent,
+                                              presetID: presetID, maskID: maskID)
+        return result
     }
 }

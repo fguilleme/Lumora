@@ -616,7 +616,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
                 HelpSection("Create and apply", [
                     HelpItem("Create a preset", "Give it a name and choose groups to save. Light, Color, Curves, Color Mixer, Grading, Effects, Detail, and Creative can be included. Optics, Geometry, and Masks are optional."),
                     HelpItem("Apply", "Only groups stored in the preset are replaced. Other photo settings remain as they are; application is one undoable action."),
-                    HelpItem("Preset amount", "Hold Apply to reveal a percentage, then drag the ruler to adjust the preset from the photo's previous settings. Crop and mask shapes are applied at full strength."),
+                    HelpItem("Preset amount", "Hold Apply to blend the rendered photo before and after the preset. 0% restores the starting image; 100% gives the complete preset. The starting image is remembered after Apply and when reopening the photo. A preset crop stays fixed between 1% and 100%."),
                     HelpItem("Personal presets", "Reuse your development choices on other photos. Creative looks and Grading presets are built into their respective tools.")
                 ]),
                 HelpSection("Manage and share", [

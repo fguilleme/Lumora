@@ -12,13 +12,29 @@ enum AdjustmentSection: String, CaseIterable, Codable, Sendable {
 
 extension EditState {
     var effectiveGeometry: GeometrySettings {
-        suspendedSections.contains(.geometry) ? GeometrySettings() : geometry
+        if presetBlend != nil { return renderingState.geometry }
+        return suspendedSections.contains(.geometry) ? GeometrySettings() : geometry
     }
 
     /// Neutralize suspended modules in a copy for preview and export.
     var renderingState: EditState {
+        if let blend = presetBlend {
+            if blend.percent <= 0 {
+                var result = self
+                result.presetBlend = blend.before.presetBlend
+                return result.renderingState
+            }
+            if blend.percent >= 100 { return blend.target(in: self).renderingState }
+        }
         guard !suspendedSections.isEmpty else { return self }
         var result = self
+        if let blend = presetBlend {
+            var before = blend.before, after = blend.after
+            before.suspendedSections.formUnion(suspendedSections)
+            after.suspendedSections.formUnion(suspendedSections)
+            result.presetBlend = PresetRenderBlend(before: before.renderingState, after: after.renderingState,
+                percent: blend.percent, presetID: blend.presetID, maskID: blend.maskID)
+        }
         result.suspendedSections.removeAll()
         for section in suspendedSections { result.clearAdjustments(in: section) }
 

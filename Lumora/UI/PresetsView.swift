@@ -130,8 +130,8 @@ struct PresetsView: View {
                 onChange: { _, value in session.setPresetPercent(value) },
                 onEnd: session.finishInteraction,
                 onReset: { _ in session.setPresetPercent(100) })
-            if preset.sections.contains(.geometry) || preset.sections.contains(.masks) {
-                Text("Crop and mask shapes are applied at full strength.")
+            if preset.sections.contains(.geometry) {
+                Text("The preset crop stays fixed between 1% and 100%. At 0%, the original crop is restored.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

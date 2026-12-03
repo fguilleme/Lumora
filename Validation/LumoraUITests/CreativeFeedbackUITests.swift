@@ -49,6 +49,7 @@ final class CreativeFeedbackUITests: XCTestCase {
         let row = app.staticTexts[name]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let apply = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'preset-apply-'")).firstMatch
+        apply.tap()
         apply.press(forDuration: 0.7)
         let amount = app.buttons["adjustment-value-entry"]
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
@@ -58,11 +59,31 @@ final class CreativeFeedbackUITests: XCTestCase {
         entry.tap()
         entry.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "50")
         app.buttons["adjustment-entry-apply"].firstMatch.tap()
+        XCTAssertEqual(amount.value as? String, "50 %")
         capture("Preset amount 50 percent", app: app)
+        app.buttons["Undo"].tap()
+        XCTAssertEqual(amount.value as? String, "100 %")
+        app.buttons["Redo"].tap()
+        XCTAssertEqual(amount.value as? String, "50 %")
+        app.terminate()
+        app.launchArguments = ["--app-store-library", "--app-store-panel", "Presets",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 30))
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'preset-apply-'")).firstMatch.press(forDuration: 0.7)
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.value as? String, "50 %")
+        amount.tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.tap()
+        entry.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "0")
+        app.buttons["adjustment-entry-apply"].firstMatch.tap()
+        XCTAssertEqual(amount.value as? String, "0 %")
+        capture("Preset amount original baseline after relaunch", app: app)
         open("Light", app: app)
         let exposure = app.buttons["parameter-exposure"]
         XCTAssertTrue(exposure.waitForExistence(timeout: 5))
-        XCTAssertEqual((exposure.value as? String)?.replacingOccurrences(of: ",", with: "."), "0.12 EV")
+        XCTAssertEqual((exposure.value as? String)?.replacingOccurrences(of: ",", with: "."), "0.00 EV")
     }
 
     @MainActor func testEraserWorksWithoutAFaceAndUndoRemovesIt() {

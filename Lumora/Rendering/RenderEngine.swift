@@ -46,6 +46,10 @@ enum PreviewQuality: Int, Sendable { case interactive = 960, high = 2048 }
 /// addition to the source. Keep their established budget when compensating a crop.
 enum PreviewMemoryBudget {
     static func sourceLimit(for state: EditState) -> Int {
+        if let blend = state.presetBlend {
+            return min(sourceLimit(for: blend.before.renderingState),
+                       sourceLimit(for: blend.target(in: state).renderingState), PreviewQuality.high.rawValue)
+        }
         let heavy = !state.beauty.isIdentity || state.depthLens?.enabled == true
             || state.depthLighting?.isActive == true || state.effects.cinematicGlowIntensity > 0
             || !state.creative.effects.isEmpty || !state.repairs.isEmpty || state.masks.count > 3
@@ -64,12 +68,7 @@ struct ExportMemoryBudget {
     func workingScale(requestedLongEdge: Int, availableBytes: Int) throws -> Double {
         let longEdge = max(cropped.width, cropped.height)
         let sourceBytes = source.width * source.height * (isRAW ? 20 : 8)
-        var bytesPerPixel = 16.0
-        if PreviewMemoryBudget.sourceLimit(for: state) == PreviewQuality.high.rawValue { bytesPerPixel += 24 }
-        if state.depthLens?.enabled == true { bytesPerPixel += 48 }
-        if state.depthLighting?.isActive == true { bytesPerPixel += 12 }
-        if state.effects.cinematicGlowIntensity > 0 { bytesPerPixel += 60 }
-        if !state.repairs.isEmpty { bytesPerPixel += 16 }
+        let bytesPerPixel = Self.workingBytesPerPixel(for: state)
         let nativeBytes = sourceBytes + cropped.width * cropped.height * bytesPerPixel
         // Leave room for inference, encoding and changes in iOS's process limit.
         let budget = Double(availableBytes) * 0.65
@@ -84,6 +83,22 @@ struct ExportMemoryBudget {
             return nativeBytes * ratio * ratio <= budget
         }
         throw ExportError.insufficientMemory(suggestedMaximum: suggested)
+    }
+
+    private static func workingBytesPerPixel(for state: EditState) -> Double {
+        if let blend = state.presetBlend {
+            // Either endpoint can carry the expensive effects, even if the preset removes them.
+            return max(workingBytesPerPixel(for: blend.before.renderingState),
+                       workingBytesPerPixel(for: blend.target(in: state).renderingState))
+                + 24 * Double(state.presetRenderCount)
+        }
+        var bytesPerPixel = 16.0
+        if PreviewMemoryBudget.sourceLimit(for: state) == PreviewQuality.high.rawValue { bytesPerPixel += 24 }
+        if state.depthLens?.enabled == true { bytesPerPixel += 48 }
+        if state.depthLighting?.isActive == true { bytesPerPixel += 12 }
+        if state.effects.cinematicGlowIntensity > 0 { bytesPerPixel += 60 }
+        if !state.repairs.isEmpty { bytesPerPixel += 16 }
+        return bytesPerPixel
     }
 }
 
@@ -108,6 +123,14 @@ actor RenderEngine {
     private var coreAutoCache: (CoreAutoCacheKey, CoreImageAutoEngine.Capture)?
     private var mixerCoverageCache: (MixerCoverageSource, CGImage, [Float]?)?
     private var autoBaselines: [(AutoBaselineKey, CGImage)] = []
+    private struct PresetEndpointKey: Equatable {
+        let state: EditState
+        let extent: CGRect
+        let bypassCreative: Bool
+        let decodedProfileCorrection: Bool
+        let region: CGRect?
+    }
+    private var presetEndpoints: [(PresetEndpointKey, CGImage, CGRect)] = []
     private var beautyCache: (BeautyAnalysisKey, BeautyMasks)?
     private(set) var autoBaselineBuildCount = 0
 
@@ -158,6 +181,7 @@ actor RenderEngine {
         autoCache = nil
         coreAutoCache = nil
         autoBaselines.removeAll()
+        presetEndpoints.removeAll()
         beautyCache = nil
         lastLUT = nil
         lastLUTState = nil
@@ -195,8 +219,10 @@ actor RenderEngine {
             : try preview(url: url, maximum: processingMaximum, optics: state.optics)
         let input = CIImage(cgImage: working)
         traceRenderMemory("decoded \(working.width)x\(working.height)")
-        let baseline = try previewAutoBaseline(input, state: state, maximum: processingMaximum)
-        let image = try adjusted(input, state: state, bypassCreative: bypassCreative, autoBaseline: baseline)
+        let baseline = state.presetBlend == nil
+            ? try previewAutoBaseline(input, state: state, maximum: processingMaximum) : nil
+        let image = try adjusted(input, state: state, bypassCreative: bypassCreative, autoBaseline: baseline,
+                                 cachePresetEndpoints: true)
         traceRenderMemory("graph prepared")
         // The source may be larger for a tight crop; bound the displayed result.
         let displayScale = min(1, CGFloat(maximum) / max(image.extent.width, image.extent.height))
@@ -403,7 +429,22 @@ actor RenderEngine {
 
     /// Shared adjustment graph for both preview and export. No SwiftUI or bitmap history.
     private func adjusted(_ original: CIImage, state: EditState, bypassCreative: Bool = false,
-                          autoBaseline: CIImage? = nil) throws -> CIImage {
+                          autoBaseline: CIImage? = nil, cachePresetEndpoints: Bool = false,
+                          decodedProfileCorrection: Bool? = nil, presetRegion: CGRect? = nil) throws -> CIImage {
+        if let blend = state.presetBlend {
+            let decodedProfile = decodedProfileCorrection ?? state.optics.profileCorrection
+            let after = blend.target(in: state).renderingState
+            var before = blend.before.renderingState
+            // A single output frame requires a single crop/rotation at intermediate amounts.
+            // Endpoints at exactly 0/100 are unwrapped by renderingState before this graph.
+            before.geometry = after.geometry
+            let first = try presetEndpoint(original, state: before, bypassCreative: bypassCreative,
+                cache: cachePresetEndpoints, decodedProfileCorrection: decodedProfile, region: presetRegion)
+            try Task.checkCancellation()
+            let last = try presetEndpoint(original, state: after, bypassCreative: bypassCreative,
+                cache: cachePresetEndpoints, decodedProfileCorrection: decodedProfile, region: presetRegion)
+            return try PresetIntensity.mix(first, last, percent: blend.percent)
+        }
         let input = try ImageRepairRenderer.apply(original, repairs: state.repairs)
         let maskGeometry = MaskRenderGeometry(sourceSize: input.extent.size, current: state.geometry)
         var image: CIImage
@@ -508,6 +549,44 @@ actor RenderEngine {
         return image
     }
 
+    /// Freeze each complete endpoint before rendering the other: spatial GPU effects
+    /// reuse their textures, which must never mutate the already rendered baseline.
+    private func presetEndpoint(_ original: CIImage, state: EditState, bypassCreative: Bool,
+                                cache: Bool, decodedProfileCorrection: Bool, region: CGRect?) throws -> CIImage {
+        let key = PresetEndpointKey(state: state, extent: original.extent, bypassCreative: bypassCreative,
+                                    decodedProfileCorrection: decodedProfileCorrection, region: region)
+        if cache, let hit = presetEndpoints.first(where: { $0.0 == key }) {
+            return CIImage(cgImage: hit.1)
+                .transformed(by: CGAffineTransform(translationX: hit.2.minX, y: hit.2.minY))
+        }
+        var input = original
+        if state.optics.profileCorrection != decodedProfileCorrection,
+           let sourceURL, let rawFilter = RAWDecoder.filter(sourceURL) {
+            rawFilter.isLensCorrectionEnabled = state.optics.profileCorrection && rawFilter.isLensCorrectionSupported
+            let native = rawFilter.nativeSize
+            rawFilter.scaleFactor = Float(min(1, max(original.extent.width, original.extent.height)
+                / max(native.width, native.height)))
+            guard let output = rawFilter.outputImage else { throw PhotoError.unreadable }
+            input = output.transformed(by: CGAffineTransform(translationX: -output.extent.minX, y: -output.extent.minY))
+        }
+        let baseline = cache && state.presetBlend == nil
+            ? try previewAutoBaseline(input, state: state, maximum: Int(max(input.extent.width, input.extent.height))) : nil
+        var rendered = try adjusted(input, state: state, bypassCreative: bypassCreative, autoBaseline: baseline,
+            cachePresetEndpoints: cache, decodedProfileCorrection: state.optics.profileCorrection, presetRegion: region)
+        if let region { rendered = rendered.cropped(to: region) }
+        guard let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB),
+              let bitmap = context.createCGImage(rendered, from: rendered.extent, format: .RGBAh,
+                                                  colorSpace: space, deferred: false)
+        else { throw PhotoError.renderFailed }
+        if cache {
+            presetEndpoints.removeAll { $0.0 == key }
+            presetEndpoints.append((key, bitmap, rendered.extent))
+            if presetEndpoints.count > 2 { presetEndpoints.removeFirst(presetEndpoints.count - 2) }
+        }
+        return CIImage(cgImage: bitmap)
+            .transformed(by: CGAffineTransform(translationX: rendered.extent.minX, y: rendered.extent.minY))
+    }
+
     /// Applies the photographic controls carried by either the full-frame base layer
     /// or a masked adjustment layer. Spatial document transforms stay outside this graph.
     private func applyDevelopment(_ input: CIImage, state: EditState,
@@ -563,6 +642,7 @@ actor RenderEngine {
         if sourceURL != request.sourceURL { clearCaches(); sourceURL = request.sourceURL }
         cinematicGlowGPU?.releaseFrame()
         depthLensEngine?.releaseFrame()
+        presetEndpoints.removeAll()
         context.clearCaches()
         defer { context.clearCaches(); cinematicGlowGPU?.releaseFrame(); depthLensEngine?.releaseFrame() }
         let settings = settings.validated
@@ -687,14 +767,16 @@ actor RenderEngine {
             source = decoded
         }
         let normalized = source.transformed(by: CGAffineTransform(translationX: -source.extent.minX, y: -source.extent.minY))
-        let graph = try adjusted(normalized, state: state, bypassCreative: bypassCreative)
-        let extent = graph.extent
+        // Compute the requested tile before freezing blend endpoints. A native
+        // inspection tile must not retain two full-resolution half-float frames.
+        let extent = GeometryRenderer.apply(normalized, settings: state.geometry).extent
         let limit = CGFloat(min(2048, max(64, maximum)))
         let width = min(limit, max(1, extent.width * region.width))
         let height = min(limit, max(1, extent.height * region.height))
         let x = min(extent.maxX-width, max(extent.minX, extent.minX + region.midX*extent.width-width/2))
         let y = min(extent.maxY-height, max(extent.minY, extent.minY + region.midY*extent.height-height/2))
         let bounds = CGRect(x: x, y: y, width: min(width, extent.width), height: min(height, extent.height)).integral.intersection(extent)
+        let graph = try adjusted(normalized, state: state, bypassCreative: bypassCreative, presetRegion: bounds)
         try Task.checkCancellation()
         guard let space = CGColorSpace(name: CGColorSpace.displayP3),
               let tile = context.createCGImage(graph, from: bounds, format: .RGBA8, colorSpace: space) else { throw PhotoError.renderFailed }

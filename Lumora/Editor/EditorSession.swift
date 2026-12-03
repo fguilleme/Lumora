@@ -1047,60 +1047,55 @@ final class EditorSession {
         requestRender(interacting ? .interactive : .high)
         if !interacting { history.commit(state); persist() }
     }
-    private var amountPresetID: UUID?
-    @ObservationIgnored private var presetDocumentID: UUID?
-    @ObservationIgnored private var presetMaskID: UUID?
     var adjustablePresetID: UUID? {
-        presetDocumentID == document?.id && presetMaskID == selectedMaskID && presetLastState == state ? amountPresetID : nil
+        guard let blend = state.presetBlend, blend.maskID == selectedMaskID, blend.matches(state) else { return nil }
+        return blend.presetID
     }
-    private(set) var presetPercent = 100.0
-    @ObservationIgnored private var presetBefore: EditState?
-    @ObservationIgnored private var presetAfter: EditState?
-    @ObservationIgnored private var presetLastState: EditState?
+    var presetPercent: Double { state.presetBlend?.percent ?? 100 }
 
     func preparePresetAmount(_ preset: Preset) {
-        if adjustablePresetID == preset.id, presetLastState == state { return }
+        // A short Apply already captured the baseline. Opening its amount must
+        // never apply it again or replace that baseline with the 100% image.
+        guard adjustablePresetID != preset.id else { return }
         guard PresetIntensity.canBlend(state, preset.applying(to: state)) else {
-            error = String(localized: "Reduce the number of creative effects before adjusting this preset's amount.")
+            error = String(localized: "Too many successive preset blends. Undo an earlier preset before adjusting another.")
             return
         }
-        anchorLegacyMasks()
-        let before = state
         applyPreset(preset)
-        presetBefore = before
-        presetAfter = state
-        presetLastState = state
-        amountPresetID = preset.id
-        presetDocumentID = document?.id
-        presetMaskID = selectedMaskID
-        presetPercent = 100
     }
     func setPresetPercent(_ percent: Double) {
-        guard adjustablePresetID != nil, let before = presetBefore, let after = presetAfter else { return }
+        guard adjustablePresetID != nil, let blend = state.presetBlend else { return }
         if !interacting { history.begin(String(localized: "Preset amount"), state: state) }
-        presetPercent = min(100, max(0, percent))
-        state = PresetIntensity.state(from: before, to: after, percent: presetPercent)
-        presetLastState = state
+        state = PresetIntensity.state(from: blend.before, to: blend.after, percent: percent,
+                                      presetID: blend.presetID, maskID: blend.maskID)
         selectFirstMaskIfNeeded()
-        presetMaskID = selectedMaskID
         requestRender(interacting ? .interactive : .high)
         if !interacting { history.commit(state); persist() }
     }
     func applyPreset(_ preset: Preset) {
-        amountPresetID = nil
-        presetBefore = nil; presetAfter = nil; presetLastState = nil
-        finishInteraction(); history.begin("Preset · \(preset.name)", state: state)
+        if adjustablePresetID == preset.id { setPresetPercent(100); return }
+        finishInteraction()
+        anchorLegacyMasks()
+        let before = state
+        var after = state
         if let index = selectedMaskIndex, !preset.sections.contains(.masks) {
             let applied = preset.applying(to: state.masks[index].adjustments.editState)
             if preset.sections.contains(.creative) {
-                state.creative = applied.creative
-                for i in state.creative.effects.indices { state.creative.effects[i].maskID = selectedMaskID }
+                after.creative = applied.creative
+                for i in after.creative.effects.indices { after.creative.effects[i].maskID = selectedMaskID }
             }
-            state.masks[index].adjustments = LocalAdjustmentState(editState: applied).validated
+            after.masks[index].adjustments = LocalAdjustmentState(editState: applied).validated
         } else {
-            state = preset.applying(to: state)
+            after = preset.applying(to: state)
         }
-        selectFirstMaskIfNeeded(); history.commit(state); persist(); requestRender(.high)
+        history.begin("Preset · \(preset.name)", state: state)
+        state = after
+        selectFirstMaskIfNeeded()
+        if PresetIntensity.canBlend(before, after) {
+            state = PresetIntensity.state(from: before, to: after, percent: 100,
+                                          presetID: preset.id, maskID: selectedMaskID)
+        }
+        history.commit(state); persist(); requestRender(.high)
     }
     var selectedMask: LocalMask? { state.masks.first { $0.id == selectedMaskID } }
     var activeLayerName: String { selectedMask?.name ?? String(localized: "Whole photo") }

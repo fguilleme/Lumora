@@ -39,6 +39,9 @@ struct Preset: Codable, Sendable, Equatable, Identifiable {
 
     func applying(to current: EditState) -> EditState {
         guard let preset = validated else { return current }
+        if let blend = current.presetBlend, blend.percent <= 0 || blend.percent >= 100 {
+            return preset.applying(to: current.compactPresetState)
+        }
         var result = current
         if preset.sections.contains(.light) { for adjustment in Adjustment.light { result[adjustment] = preset.values[adjustment] } }
         if preset.sections.contains(.color) { for adjustment in Adjustment.color { result[adjustment] = preset.values[adjustment] } }
@@ -56,6 +59,16 @@ struct Preset: Codable, Sendable, Equatable, Identifiable {
             if !preset.sections.contains(.masks) {
                 for i in result.creative.effects.indices { result.creative.effects[i].maskID = nil }
             }
+        }
+        if let blend = current.presetBlend {
+            // Apply the new preset to both sides of any earlier partial look.
+            // Overlapping settings therefore reach full strength, while unrelated
+            // earlier changes retain their existing visual mixture.
+            let before = preset.applying(to: blend.before)
+            let after = preset.applying(to: blend.target(in: current))
+            result.presetBlend = before == after ? after.presetBlend
+                : PresetRenderBlend(before: before, after: after, percent: blend.percent,
+                                    presetID: blend.presetID, maskID: blend.maskID)
         }
         return result.validated
     }

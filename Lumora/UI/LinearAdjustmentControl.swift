@@ -123,6 +123,7 @@ struct LinearAdjustmentControl<Accessory: View>: View {
                     .foregroundStyle(.primary)
                     .disabled(!selected.isEnabled)
                     .accessibilityLabel(String(format: NSLocalizedString("Enter %@ value", comment: "Numeric adjustment entry"), selected.title))
+                    .accessibilityValue(selected.formattedValue)
                     .accessibilityIdentifier("adjustment-value-entry")
 
                     RelativeRuler(parameter: selected,

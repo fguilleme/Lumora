@@ -59,10 +59,10 @@ private func renderedPixels(_ image: CIImage) -> [Float] {
     var after = before
     after.exposure = 1
     after.contrast = 40
-    #expect(PresetIntensity.state(from: before, to: after, percent: 0) == before)
-    #expect(PresetIntensity.state(from: before, to: after, percent: 100) == after)
+    #expect(PresetIntensity.state(from: before, to: after, percent: 0).renderingState == before)
+    #expect(PresetIntensity.state(from: before, to: after, percent: 100).renderingState == after)
     let middle = PresetIntensity.state(from: before, to: after, percent: 50)
-    #expect(middle.exposure == 0 && middle.contrast == 20)
+    #expect(middle.exposure == 1 && middle.contrast == 40)
     #expect(middle.detail.blur == 13)
     #expect(middle.effects == before.effects)
     #expect(try JSONDecoder().decode(EditState.self, from: JSONEncoder().encode(middle)) == middle)
@@ -75,12 +75,12 @@ private func renderedPixels(_ image: CIImage) -> [Float] {
     mask.adjustments.set(.exposure, to: 2)
     after.masks = [mask]
     let middle = PresetIntensity.state(from: before, to: after, percent: 50)
-    #expect(middle.masks[0].adjustments.editState.exposure == 1)
+    #expect(middle.masks[0].adjustments.editState.exposure == 2)
     #expect(middle.masks[0].opacity == mask.opacity)
     var full = before
     full.creative.effects = (0..<32).map { _ in CreativeFXPreset.initialEffect(for: .grain) }
     after.creative.effects = [CreativeFXPreset.initialEffect(for: .filmEmulation)]
-    #expect(!PresetIntensity.canBlend(full, after))
+    #expect(PresetIntensity.canBlend(full, after))
 }
 
 @Test func generatedRepairFinishesTheSameUndoOperation() {
