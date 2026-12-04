@@ -54,7 +54,16 @@ struct AIImageView: View {
                         HStack { Spacer(minLength: 0); generateButton }
                     }
                 }
-                if controller.isBusy { AnimatedLoadingMessage(controller.stage, compact: true) }
+                if controller.isBusy {
+                    HStack {
+                        AnimatedLoadingMessage(controller.stage, compact: true)
+                        if let startedAt = controller.customRequestStartedAt {
+                            Text(startedAt, style: .timer)
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+                }
                 else if controller.result != nil {
                     HStack {
                         Button("Review result") { showResult = true }.frame(minHeight: 44)

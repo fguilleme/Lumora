@@ -1616,6 +1616,9 @@
 "Save as new photo" = "Enregistrer comme nouvelle photo";
 "Preparing AI image…" = "Préparation de l’image IA…";
 "Editing image…" = "Retouche de l’image…";
+"Waiting for custom server…" = "En attente du serveur personnalisé…";
+"Lumora stopped waiting for the custom server. The edit may still be running there. Check the server before retrying." = "Le délai d’attente de Lumora a expiré. Le serveur personnalisé peut encore traiter la retouche. Vérifiez son état avant de réessayer.";
+"The custom server returned HTTP 504. Check the gateway’s timeout and whether the edit is still running before retrying." = "Le serveur personnalisé a renvoyé une erreur HTTP 504. Vérifiez le délai d’attente de la passerelle et l’état de la retouche avant de réessayer.";
 "Waiting for fal.ai…" = "En attente sur fal.ai…";
 "Editing with fal.ai…" = "Retouche avec fal.ai…";
 "Cancelled on this device. A request already sent to the provider may still be processed and charged." = "Annulé sur cet appareil. Une demande déjà envoyée au fournisseur peut encore être traitée et facturée.";

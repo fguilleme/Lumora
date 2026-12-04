@@ -31,15 +31,31 @@ import Testing
     #expect(falJSON["image_urls"] as? [String] == ["data:image/jpeg;base64,AQID"])
     #expect(falJSON["sync_mode"] as? Bool == true)
     #expect(falJSON["model"] == nil)
-    let local = try client.request(image: image, prompt: "Remove cables", configuration: AIConfiguration(provider: .custom,
+    let frenchPrompt = "Colorise la photo, sans modifier le cadrage ni les détails."
+    let local = try client.request(image: image, prompt: frenchPrompt, configuration: AIConfiguration(provider: .custom,
         customURL: "http://mac.local:8000/v1/images/edits", customModel: "local-image"), key: "")
     #expect(local.value(forHTTPHeaderField: "Authorization") == nil)
     #expect(local.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") == true)
     let body = String(decoding: try #require(local.httpBody), as: UTF8.self)
     #expect(body.contains("name=\"image\"; filename=\"photo.jpg\""))
+    #expect(body.contains("name=\"prompt\"\r\n\r\n\(frenchPrompt)\r\n"))
     #expect(body.contains("local-image"))
     #expect(!body.contains("openai-test"))
     #expect(!body.contains("fal-test"))
+}
+
+@Test func onlyCustomServerGetsAnExtendedWait() throws {
+    let localConfiguration = AIImageClient.sessionConfiguration(for: .custom)
+    #expect(localConfiguration.timeoutIntervalForRequest == 900)
+    #expect(localConfiguration.timeoutIntervalForResource == 960)
+    let localRequest = try AIImageClient().request(image: Data([1]), prompt: "test", configuration: AIConfiguration(
+        provider: .custom, customURL: "http://localhost:8765/v1/images/edits"), key: "")
+    #expect(localRequest.timeoutInterval == 900)
+    for provider: AIProvider in [.openAI, .fal] {
+        let configuration = AIImageClient.sessionConfiguration(for: provider)
+        #expect(configuration.timeoutIntervalForRequest == 240)
+        #expect(configuration.timeoutIntervalForResource == 300)
+    }
 }
 
 @Test func aiRejectsUnsafeEndpointsAndRedirectDestinations() throws {
@@ -84,6 +100,20 @@ import Testing
 
 @Suite(.serialized)
 struct AIQueueTests {
+    @Test(arguments: [URLError.timedOut.rawValue, 504])
+    func customTimeoutReportsItsOriginWithoutResubmitting(status: Int) async throws {
+        MockAIProtocol.state.reset([("POST", "localhost", "/v1/images/edits", status, "{}")])
+        let configuration = AIConfiguration(provider: .custom, customURL: "http://localhost:8765/v1/images/edits")
+        let expected: AIImageError = status == 504 ? .customGatewayTimeout : .customTimeout
+        do {
+            _ = try await client().edit(image: Data([1]), prompt: "test", configuration: configuration, key: "")
+            Issue.record("Expected timeout")
+        } catch {
+            #expect(error as? AIImageError == expected)
+        }
+        #expect(MockAIProtocol.state.requests.count == 1)
+    }
+
     @Test func followsFalQueueAndRetrievesInlineResultWithoutAnotherSubmission() async throws {
         MockAIProtocol.state.reset([
             ("POST", "queue.fal.run", "/blackforestlabs/flux-3/edit-image", 200,
@@ -157,8 +187,13 @@ private final class MockAIProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         guard let step = Self.state.next(request), request.httpMethod == step.0,
-              request.url?.host == step.1, request.url?.path == step.2,
-              let url = request.url, let response = HTTPURLResponse(url: url, statusCode: step.3, httpVersion: nil, headerFields: nil)
+              let url = request.url, url.host == step.1, url.path == step.2
+        else { client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse)); return }
+        if step.3 == URLError.timedOut.rawValue {
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
+        guard let response = HTTPURLResponse(url: url, statusCode: step.3, httpVersion: nil, headerFields: nil)
         else { client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse)); return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(step.4.utf8))

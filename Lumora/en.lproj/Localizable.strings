@@ -1608,6 +1608,9 @@
 "Save as new photo" = "Save as new photo";
 "Preparing AI image…" = "Preparing AI image…";
 "Editing image…" = "Editing image…";
+"Waiting for custom server…" = "Waiting for custom server…";
+"Lumora stopped waiting for the custom server. The edit may still be running there. Check the server before retrying." = "Lumora stopped waiting for the custom server. The edit may still be running there. Check the server before retrying.";
+"The custom server returned HTTP 504. Check the gateway’s timeout and whether the edit is still running before retrying." = "The custom server returned HTTP 504. Check the gateway’s timeout and whether the edit is still running before retrying.";
 "Waiting for fal.ai…" = "Waiting for fal.ai…";
 "Editing with fal.ai…" = "Editing with fal.ai…";
 "Cancelled on this device. A request already sent to the provider may still be processed and charged." = "Cancelled on this device. A request already sent to the provider may still be processed and charged.";

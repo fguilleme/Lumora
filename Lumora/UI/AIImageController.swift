@@ -9,6 +9,7 @@ final class AIImageController {
     var prompt = ""
     private(set) var isBusy = false
     private(set) var stage = "Preparing AI image…"
+    private(set) var customRequestStartedAt: Date?
     private(set) var result: CGImage?
     private(set) var reference: CGImage?
     private(set) var resultURL: URL?
@@ -40,7 +41,7 @@ final class AIImageController {
         directory = root
         task = Task {
             defer {
-                if token == generation { isBusy = false; task = nil }
+                if token == generation { isBusy = false; customRequestStartedAt = nil; task = nil }
                 // Every export and pending result lives in its own temporary directory.
                 if token != generation || resultURL == nil { try? FileManager.default.removeItem(at: root) }
             }
@@ -54,13 +55,20 @@ final class AIImageController {
                     try Self.image(at: photo.url)
                 }.value
                 let input = try AIImageInput.withoutMetadata(Data(contentsOf: photo.url))
-                stage = configuration.provider == .fal ? "Waiting for fal.ai…" : "Editing image…"
+                switch configuration.provider {
+                case .openAI: stage = "Editing image…"
+                case .fal: stage = "Waiting for fal.ai…"
+                case .custom:
+                    stage = "Waiting for custom server…"
+                    customRequestStartedAt = .now
+                }
                 let data = try await AIImageClient().edit(image: input, prompt: prompt, configuration: configuration, key: key) { message in
                     Task { @MainActor in
                         if token == self.generation { self.stage = message }
                     }
                 }
                 try Task.checkCancellation()
+                customRequestStartedAt = nil
                 let destination = root.appendingPathComponent("Lumora-AI.png")
                 let output = try await Task.detached {
                     try data.write(to: destination, options: .atomic)
@@ -77,7 +85,7 @@ final class AIImageController {
 
     func cancel() {
         guard isBusy else { return }
-        generation += 1; task?.cancel(); task = nil; isBusy = false
+        generation += 1; task?.cancel(); task = nil; isBusy = false; customRequestStartedAt = nil
         notice = String(localized: "Cancelled on this device. A request already sent to the provider may still be processed and charged.")
     }
 
