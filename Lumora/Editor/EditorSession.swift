@@ -350,6 +350,23 @@ final class EditorSession {
         selectedHealingID = nil; history.commit(state); persist(); requestRender(.high)
     }
 
+    var canUndoEraserEdit: Bool {
+        guard let last = history.undoStack.last, last.before.repairs != last.after.repairs else { return false }
+        var before = last.before
+        before.repairs = last.after.repairs
+        return before == last.after
+    }
+
+    func undoEraserEdit() {
+        finishInteraction()
+        guard canUndoEraserEdit else { return }
+        undo()
+        if healingGeneral, selectedHealing == nil {
+            selectedHealingID = nil
+            healingCandidates = []
+        }
+    }
+
     func repairModelDidInstall() {
         healingNotice = nil
         refreshGeneratedRepair()

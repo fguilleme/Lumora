@@ -565,6 +565,7 @@
 "Unable to manage preset" = "Impossible de gérer le préréglage";
 "Unavailable on a masked layer" = "Indisponible sur un calque masqué";
 "Undo" = "Annuler";
+"Undo eraser correction" = "Annuler la correction de la Gomme";
 "Undo and redo" = "Undo/Redo";
 "Use Share to save the file to Files or another destination before closing this screen." = "Utilisez le partage pour enregistrer le fichier dans Fichiers ou une autre destination avant de fermer cet écran.";
 "Uses the shared Auto image analysis but fills only color controls. A deliberately warm scene does not necessarily have a white-balance error." = "Utilise la même analyse d’image que les autres outils Auto, mais ne remplit que les réglages colorimétriques. Une scène volontairement chaude n’est pas forcément une erreur de balance des blancs.";

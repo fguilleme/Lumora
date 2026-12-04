@@ -565,6 +565,7 @@
 "Unable to manage preset" = "Unable to manage preset";
 "Unavailable on a masked layer" = "Unavailable on a masked layer";
 "Undo" = "Undo";
+"Undo eraser correction" = "Undo eraser correction";
 "Undo and redo" = "Undo and redo";
 "Use Share to save the file to Files or another destination before closing this screen." = "Use Share to save the file to Files or another destination before closing this screen.";
 "Uses the shared Auto image analysis but fills only color controls. A deliberately warm scene does not necessarily have a white-balance error." = "Uses the shared Auto image analysis but fills only color controls. A deliberately warm scene does not necessarily have a white-balance error.";

@@ -95,6 +95,8 @@ final class CreativeFeedbackUITests: XCTestCase {
         let toggle = app.buttons["manual-healing-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30))
         useEraserBrush(in: app)
+        let undo = app.buttons["eraser-undo"]
+        XCTAssertFalse(undo.isEnabled)
         toggle.tap()
         let canvas = app.descendants(matching: .any)["photo-canvas"].firstMatch
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
@@ -112,9 +114,11 @@ final class CreativeFeedbackUITests: XCTestCase {
         XCTAssertTrue(target.waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["No face detected"].exists)
         XCTAssertTrue(app.staticTexts["Local source"].exists)
-        XCTAssertTrue(app.buttons["Undo"].isEnabled)
-        app.buttons["Undo"].tap()
+        XCTAssertTrue(undo.isEnabled)
+        undo.tap()
         XCTAssertTrue(target.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(undo.isEnabled)
+        XCTAssertTrue(app.buttons["Redo"].isEnabled)
     }
 
     @MainActor func testOfflineReconstructionDownloadAndUndo() {
@@ -181,11 +185,13 @@ final class CreativeFeedbackUITests: XCTestCase {
         let mode = app.segmentedControls["eraser-mode"]
         XCTAssertTrue(mode.waitForExistence(timeout: 30))
         XCTAssertTrue(mode.buttons["Object"].isSelected)
+        XCTAssertTrue(app.buttons["eraser-undo"].exists)
         app.buttons["manual-healing-toggle"].tap()
         XCTAssertTrue(app.staticTexts["Tap the object you want to remove."].exists)
         XCTAssertFalse(app.buttons["adjustment-value-entry"].exists)
         useEraserBrush(in: app)
         XCTAssertTrue(mode.buttons["Brush"].isSelected)
+        XCTAssertTrue(app.buttons["eraser-undo"].exists)
         XCTAssertTrue(app.buttons["adjustment-value-entry"].waitForExistence(timeout: 10))
     }
 
@@ -209,7 +215,7 @@ final class CreativeFeedbackUITests: XCTestCase {
         XCTAssertTrue(target.waitForExistence(timeout: 60))
         XCTAssertTrue(app.staticTexts["Offline reconstruction"].exists)
         XCTAssertFalse(app.buttons["healing-zone-mode"].exists)
-        app.buttons["Undo"].tap()
+        app.buttons["eraser-undo"].tap()
         XCTAssertTrue(target.waitForNonExistence(timeout: 5))
         app.buttons["Redo"].tap()
         XCTAssertTrue(target.waitForExistence(timeout: 5))

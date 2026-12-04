@@ -20,6 +20,13 @@ struct ManualHealingControls: View {
           .accessibilityValue(session.healingPreparing ? session.healingProgressTitle : String(localized: "Ready"))
         if session.healingPreparing { AnimatedLoadingMessage(session.healingProgressTitle, compact: true) }
         Spacer()
+        if general {
+          Button("Undo", systemImage: "arrow.uturn.backward", action: session.undoEraserEdit)
+            .buttonStyle(.bordered)
+            .disabled(!session.canUndoEraserEdit)
+            .accessibilityLabel("Undo eraser correction")
+            .accessibilityIdentifier("eraser-undo")
+        }
         if session.healingActive {
           Button("Done") { session.closeHealing() }.buttonStyle(.bordered)
         }
