@@ -1346,6 +1346,9 @@
 "Ready" = "Ready";
 "Updating selection…" = "Updating selection…";
 "Selection updated" = "Selection updated";
+"Selection updated · %@" = "Selection updated · %@";
+"MobileSAM (fallback)" = "MobileSAM (fallback)";
+"Magic Selection · %@" = "Magic Selection · %@";
 "Preparing mask…" = "Preparing mask…";
 "The Magic Selection model is unavailable." = "The Magic Selection model is unavailable.";
 "Magic Selection could not produce a mask." = "Magic Selection could not produce a mask.";
@@ -1356,11 +1359,10 @@
 "Selection 1" = "Selection 1";
 "Selection 2" = "Selection 2";
 "Selection 3" = "Selection 3";
-"Touch an element, then choose one of the three proposed selections. Add points to extend it or remove points to exclude unwanted areas. Pinch to zoom, drag the enlarged image, and double-tap to return to the full image. Refine with brush lets you draw over an inaccurate edge; Lumora compares the colors on both sides and recalculates only that local boundary. Sensitivity controls how subtle a color difference can move the edge. Use the eye button to switch between the mask alone and the photo overlay." = "Touch an element, then choose one of the three proposed selections. Add points to extend it or remove points to exclude unwanted areas. Pinch to zoom, drag the enlarged image, and double-tap to return to the full image. Refine with brush lets you draw over an inaccurate edge; Lumora compares the colors on both sides and recalculates only that local boundary. Sensitivity controls how subtle a color difference can move the edge. Use the eye button to switch between the mask alone and the photo overlay.";
+"Touch an element to select it. Magic Selection tries Vision on compatible devices with iOS 27 or later. MobileSAM provides three variations on earlier versions and when Vision cannot complete the selection. Add inclusion or exclusion points to refine the mask. Pinch to zoom, drag the enlarged image, and double-tap to return to the full image. Refine with brush lets you draw over an inaccurate edge; Lumora compares the colors on both sides and recalculates only that local boundary. Sensitivity controls how subtle a color difference can move the edge. Use the eye button to switch between the mask alone and the photo overlay." = "Touch an element to select it. Magic Selection tries Vision on compatible devices with iOS 27 or later. MobileSAM provides three variations on earlier versions and when Vision cannot complete the selection. Add inclusion or exclusion points to refine the mask. Pinch to zoom, drag the enlarged image, and double-tap to return to the full image. Refine with brush lets you draw over an inaccurate edge; Lumora compares the colors on both sides and recalculates only that local boundary. Sensitivity controls how subtle a color difference can move the edge. Use the eye button to switch between the mask alone and the photo overlay.";
 
 /* MobileSAM credits */
-"Lumora is written in Swift and SwiftUI. Image rendering uses Core Image and Metal; Vision supports image analysis and masks; Core ML runs depth estimation and Magic Selection on the device." = "Lumora is written in Swift and SwiftUI. Image rendering uses Core Image and Metal; Vision supports image analysis and masks; Core ML runs depth estimation and Magic Selection on the device.";
-"Magic Selection uses MobileSAM, the lightweight Segment Anything architecture by Chaoning Zhang, Dongshen Han, Yu Qiao, Jung Uk Kim, Sung Ho Bae, Seungkyu Lee, and Choong Seon Hong." = "Magic Selection uses MobileSAM, the lightweight Segment Anything architecture by Chaoning Zhang, Dongshen Han, Yu Qiao, Jung Uk Kim, Sung Ho Bae, Seungkyu Lee, and Choong Seon Hong.";
+"Magic Selection can use MobileSAM, the lightweight Segment Anything architecture by Chaoning Zhang, Dongshen Han, Yu Qiao, Jung Uk Kim, Sung Ho Bae, Seungkyu Lee, and Choong Seon Hong." = "Magic Selection can use MobileSAM, the lightweight Segment Anything architecture by Chaoning Zhang, Dongshen Han, Yu Qiao, Jung Uk Kim, Sung Ho Bae, Seungkyu Lee, and Choong Seon Hong.";
 "Project: ChaoningZhang/MobileSAM. MobileSAM builds on Segment Anything and TinyViT. The model is provided under the Apache License 2.0 and was converted to Core ML for on-device use in Lumora." = "Project: ChaoningZhang/MobileSAM. MobileSAM builds on Segment Anything and TinyViT. The model is provided under the Apache License 2.0 and was converted to Core ML for on-device use in Lumora.";
 "Lumora does not embed a third-party software library. Apple frameworks are part of the operating system; model attributions are listed separately above." = "Lumora does not embed a third-party software library. Apple frameworks are part of the operating system; model attributions are listed separately above.";
 

@@ -303,9 +303,18 @@ struct MasksView: View {
                 Text("Tap the photo to sample a color.").font(.caption).foregroundStyle(.secondary)
             }
         case .generated(let generated):
-            Label("Vision detected \(generated.kind.title.lowercased()) mask",
-                  systemImage: generated.kind.symbol)
+            let title = if generated.kind == .magic {
+                if let backend = generated.magicSelectionBackend {
+                    String(localized: "Magic Selection · \(backend.title)")
+                } else {
+                    generated.kind.title
+                }
+            } else {
+                String(localized: "Vision detected \(generated.kind.title.lowercased()) mask")
+            }
+            Label(title, systemImage: generated.kind.symbol)
                 .font(.caption).foregroundStyle(.secondary)
+                .accessibilityIdentifier("generated-mask-source")
         }
     }
     private func brushInstruction(_ operation: MaskOperation) -> String {

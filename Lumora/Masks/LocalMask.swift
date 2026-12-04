@@ -189,11 +189,24 @@ enum SmartMaskKind: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
+enum MagicSelectionBackend: String, Codable, Sendable {
+    case vision, mobileSAM
+
+    var title: String {
+        switch self {
+        case .vision: "Vision"
+        case .mobileSAM: "MobileSAM"
+        }
+    }
+}
+
 struct GeneratedMask: Codable, Sendable, Equatable {
     var kind: SmartMaskKind
     var pngData: Data
     var width: Int
     var height: Int
+    // Older masks have no record of the backend that created them.
+    var magicSelectionBackend: MagicSelectionBackend? = nil
 
     var validated: Self {
         guard (1...4096).contains(width), (1...4096).contains(height),

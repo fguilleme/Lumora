@@ -580,7 +580,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
                     HelpItem("Gradient controls", "While adjusting a selected radial or linear mask in Light, Color, Curves, Color Tools, Effects, or Detail, its handles briefly appear without the red overlay. Tap the photo to show them again, then drag a handle to move or reshape the mask. They stay visible during the drag and fade after a few seconds. Other mask types keep their controls in Masks."),
                     HelpItem("Color selection", "Sample a color on the photo, then resize the ellipse to limit its influence. Tolerance controls the accepted color difference; Feather softens the edge. Connected region follows only the area linked to the sampled point, entirely inside the ellipse. All similar pixels includes separate matching areas inside it. Moving the ellipse keeps the reference color; use Sample color to choose another. Add and Subtract combine this selection with other mask components."),
                     HelpItem("Smart masks", "Lumora can automatically propose Subject, Background, Person, or Eyes. Inspect the outline before a strong adjustment."),
-                    HelpItem("Magic Selection", "Touch an element, then choose one of the three proposed selections. Add points to extend it or remove points to exclude unwanted areas. Pinch to zoom, drag the enlarged image, and double-tap to return to the full image. Refine with brush lets you draw over an inaccurate edge; Lumora compares the colors on both sides and recalculates only that local boundary. Sensitivity controls how subtle a color difference can move the edge. Use the eye button to switch between the mask alone and the photo overlay."),
+                    HelpItem("Magic Selection", "Touch an element to select it. Magic Selection tries Vision on compatible devices with iOS 27 or later. MobileSAM provides three variations on earlier versions and when Vision cannot complete the selection. Add inclusion or exclusion points to refine the mask. Pinch to zoom, drag the enlarged image, and double-tap to return to the full image. Refine with brush lets you draw over an inaccurate edge; Lumora compares the colors on both sides and recalculates only that local boundary. Sensitivity controls how subtle a color difference can move the edge. Use the eye button to switch between the mask alone and the photo overlay."),
                     HelpItem("Add / Subtract", "Combine several components for a more precise selection. Each can be selected, reordered, or removed."),
                     HelpItem("Photo gestures", "Pinch to zoom and double-tap to reset zoom, even while using the brush. Mask strokes update the mask visualization without rerendering the full development after every gesture.")
                 ])
@@ -632,7 +632,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
                 ]),
                 HelpSection("Lumora", [
                     HelpItem("Design and development", "Created by François Guillemé. Lumora's interface, editing pipeline, photographic effects, and validation tools were designed and developed specifically for the application."),
-                    HelpItem("Made for Apple platforms", "Lumora is written in Swift and SwiftUI. Image rendering uses Core Image and Metal; Vision supports image analysis and masks; Core ML runs depth estimation and Magic Selection on the device.")
+                    HelpItem("Made for Apple platforms", "Lumora is written in Swift and SwiftUI. Image rendering uses Core Image and Metal; Vision supports image analysis and masks; Core ML runs depth estimation on the device.")
                 ]),
                 HelpSection("Depth estimation", [
                     HelpItem("Depth Anything V2 Small", "Depth Lens and experimental Lighting use Depth Anything V2 Small. The Core ML package is distributed by Apple from the original Depth Anything V2 architecture. The Small model is provided under the Apache License 2.0."),
@@ -640,7 +640,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
                     HelpItem("MoGe-2 Small", "Detailed surfaces uses Microsoft's MoGe-2 ViT-S normal model, converted to Core ML by ebowwa. The bundled FP16 model runs locally. The MIT and DINOv2 Apache 2.0 license notices and conversion provenance are included with Lumora.")
                 ]),
                 HelpSection("Magic Selection", [
-                    HelpItem("MobileSAM", "Magic Selection uses MobileSAM, the lightweight Segment Anything architecture by Chaoning Zhang, Dongshen Han, Yu Qiao, Jung Uk Kim, Sung Ho Bae, Seungkyu Lee, and Choong Seon Hong."),
+                    HelpItem("MobileSAM", "Magic Selection can use MobileSAM, the lightweight Segment Anything architecture by Chaoning Zhang, Dongshen Han, Yu Qiao, Jung Uk Kim, Sung Ho Bae, Seungkyu Lee, and Choong Seon Hong."),
                     HelpItem("Model provenance", "Project: ChaoningZhang/MobileSAM. MobileSAM builds on Segment Anything and TinyViT. The model is provided under the Apache License 2.0 and was converted to Core ML for on-device use in Lumora.")
                 ]),
                 HelpSection("Privacy and independence", [

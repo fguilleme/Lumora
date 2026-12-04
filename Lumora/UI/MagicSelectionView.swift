@@ -60,7 +60,8 @@ struct MagicSelectionView: View {
     @State private var maskOnlyPreview: CGImage?
     @State private var includes = true
     @State private var candidate = 0
-    @State private var hasSelectionVariations = false
+    @State private var selectionBackend: MagicSelectionBackend?
+    @State private var selectionUsedFallback = false
     @State private var selectionTask: Task<Void, Never>?
     @State private var editingMode = MagicEditingMode.points
     @State private var brushStrokes: [MagicBrushStroke] = []
@@ -196,7 +197,7 @@ struct MagicSelectionView: View {
                             .foregroundStyle(.secondary).frame(width: 30, alignment: .trailing)
                     }
                 }
-                if preview != nil && editingMode == .points && hasSelectionVariations {
+                if preview != nil && editingMode == .points && selectionBackend == .mobileSAM {
                     Picker("Selection variation", selection: $candidate) {
                         Text("Selection 1").tag(0)
                         Text("Selection 2").tag(1)
@@ -207,8 +208,15 @@ struct MagicSelectionView: View {
                 }
                 HStack {
                     if editingMode == .points {
-                        Button("Clear points") { points = []; preview = nil; brushStrokes = [] }
-                            .disabled(points.isEmpty || busy)
+                        Button("Clear points") {
+                            points = []
+                            preview = nil
+                            brushStrokes = []
+                            selectionBackend = nil
+                            selectionUsedFallback = false
+                            status = String(localized: "Ready")
+                        }
+                        .disabled(points.isEmpty || busy)
                     } else {
                         Button("Back to points") {
                             editingMode = .points
@@ -265,14 +273,13 @@ struct MagicSelectionView: View {
         let requested = points
         selectionTask = Task {
             do {
-                let newPreview = try await engine.select(points: requested)
-                let newCandidate = await engine.selectedCandidateIndex()
-                let variations = await engine.hasSelectionVariations()
+                let selection = try await engine.select(points: requested)
                 try Task.checkCancellation()
-                preview = newPreview
-                candidate = newCandidate
-                hasSelectionVariations = variations
-                status = String(localized: "Selection updated")
+                preview = selection.overlay
+                candidate = selection.candidate
+                selectionBackend = selection.backend
+                selectionUsedFallback = selection.usedFallback
+                status = selectionStatus
             } catch {
                 guard !Task.isCancelled else { return }
                 _ = points.popLast()
@@ -287,11 +294,19 @@ struct MagicSelectionView: View {
         Task {
             do {
                 preview = try await engine.selectCandidate(candidate)
-                status = String(localized: "Selection updated")
+                status = selectionStatus
             } catch {
                 status = error.localizedDescription
             }
         }
+    }
+
+    private var selectionStatus: String {
+        if selectionUsedFallback { return String(localized: "MobileSAM (fallback)") }
+        if let selectionBackend {
+            return String(localized: "Selection updated · \(selectionBackend.title)")
+        }
+        return String(localized: "Selection updated")
     }
 
     private func validate() {
@@ -470,7 +485,9 @@ struct MagicSelectionView: View {
         else { throw MagicSelectionError.encodingFailed }
         CGImageDestinationAddImage(destination, image, nil)
         guard CGImageDestinationFinalize(destination) else { throw MagicSelectionError.encodingFailed }
-        return GeneratedMask(kind: .magic, pngData: data as Data, width: image.width, height: image.height)
+        var refinedMask = mask
+        refinedMask.pngData = data as Data
+        return refinedMask
     }
 
     /// Keeps only proposed additions that connect back to the selected region,

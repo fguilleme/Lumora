@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import LumoraCore
 
@@ -48,4 +49,19 @@ import Testing
     #expect(MagicMaskRasterizer.coverage(
         logits: [.nan], width: 1, height: 1, contentWidth: 1, contentHeight: 1,
         outputWidth: 10, outputHeight: 10) == nil)
+}
+
+@Test func magicMaskRecordsItsBackendAndReadsOlderMasks() throws {
+    let legacyData = Data(#"{"kind":"magic","pngData":"AQI=","width":2,"height":1}"#.utf8)
+    let legacy = try JSONDecoder().decode(GeneratedMask.self, from: legacyData)
+    #expect(legacy.magicSelectionBackend == nil)
+
+    for backend in [MagicSelectionBackend.vision, .mobileSAM] {
+        var known = legacy
+        known.magicSelectionBackend = backend
+        let saved = try JSONEncoder().encode(known.validated)
+        let reopened = try JSONDecoder().decode(GeneratedMask.self, from: saved)
+        #expect(reopened.magicSelectionBackend == backend)
+        #expect(reopened.pngData == legacy.pngData)
+    }
 }

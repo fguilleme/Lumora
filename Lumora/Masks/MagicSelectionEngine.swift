@@ -4,6 +4,7 @@ import CoreImage.CIFilterBuiltins
 import CoreML
 import Foundation
 import ImageIO
+import OSLog
 import UniformTypeIdentifiers
 
 struct MagicSelectionPoint: Identifiable, Sendable {
@@ -25,6 +26,13 @@ enum MagicSelectionError: LocalizedError {
 }
 
 actor MagicSelectionEngine {
+    struct Selection: Sendable {
+        let overlay: CGImage
+        let backend: MagicSelectionBackend
+        let candidate: Int
+        let usedFallback: Bool
+    }
+
     private final class SendableModel: @unchecked Sendable {
         let model: MLModel
 
@@ -35,7 +43,8 @@ actor MagicSelectionEngine {
 
     private let source: CGImage
     private let context = CIContext(options: [.cacheIntermediates: false])
-    private var usesVision = false
+    private static let logger = Logger(subsystem: "com.guilleme.Lumora", category: "MagicSelection")
+    private var usedFallback = false
     private var latestVisionMatte: CIImage?
     private var encoder: SendableModel?
     private var decoder: SendableModel?
@@ -48,10 +57,7 @@ actor MagicSelectionEngine {
 
     func prepare() async throws {
         #if !targetEnvironment(simulator)
-        if #available(iOS 27.0, macOS 27.0, *) {
-            usesVision = true
-            return
-        }
+        if #available(iOS 27.0, macOS 27.0, *) { return }
         #endif
         try await prepareMobileSAM()
     }
@@ -72,9 +78,16 @@ actor MagicSelectionEngine {
         embedding = value
     }
 
-    func select(points: [MagicSelectionPoint]) async throws -> CGImage {
+    func select(points: [MagicSelectionPoint]) async throws -> Selection {
+        if points.count == 1 {
+            // Clearing points starts a fresh selection, with a new chance to use Vision.
+            usedFallback = false
+            latestVisionMatte = nil
+            latestMask = nil
+            latestCandidate = 0
+        }
         #if !targetEnvironment(simulator)
-        if #available(iOS 27.0, macOS 27.0, *), usesVision {
+        if #available(iOS 27.0, macOS 27.0, *), !usedFallback {
             guard let seed = points.first(where: \.includes) else {
                 throw MagicSelectionError.invalidOutput
             }
@@ -85,23 +98,26 @@ actor MagicSelectionEngine {
                     let matte = visionMatte(from: mask)
                     let preview = try makeVisionPreview(matte)
                     latestVisionMatte = matte
-                    return preview
+                    return Selection(overlay: preview, backend: .vision, candidate: 0, usedFallback: false)
                 }
+                Self.logger.notice("Using MobileSAM because Vision returned no selection mask.")
             } catch {
                 if error is CancellationError { throw error }
                 try Task.checkCancellation()
+                let failure = error as NSError
+                Self.logger.notice("Using MobileSAM after Vision error \(failure.domain, privacy: .public) (\(failure.code)).")
             }
             if decoder == nil { try await prepareMobileSAM() }
-            let preview = try await selectMobileSAM(points: points)
-            usesVision = false
-            latestVisionMatte = nil
-            return preview
+            let fallback = try await selectMobileSAM(points: points)
+            usedFallback = true
+            return Selection(overlay: fallback.overlay, backend: .mobileSAM,
+                             candidate: fallback.candidate, usedFallback: true)
         }
         #endif
         return try await selectMobileSAM(points: points)
     }
 
-    private func selectMobileSAM(points: [MagicSelectionPoint]) async throws -> CGImage {
+    private func selectMobileSAM(points: [MagicSelectionPoint]) async throws -> Selection {
         guard let decoder, let embedding else { throw MagicSelectionError.modelMissing }
         let coordinates = try MLMultiArray(shape: [1, 8, 2], dataType: .float32)
         let labels = try MLMultiArray(shape: [1, 8], dataType: .float32)
@@ -150,19 +166,15 @@ actor MagicSelectionEngine {
               let scores = output.featureValue(for: "quality_scores")?.multiArrayValue else {
             throw MagicSelectionError.invalidOutput
         }
-        let selection = bestCandidate(in: masks, scores: scores, points: points)
-        let candidate = selection
-        latestMask = masks
-        latestCandidate = candidate
+        let candidate = bestCandidate(in: masks, scores: scores, points: points)
         guard let preview = makeMaskImage(masks, candidate: candidate) else {
             throw MagicSelectionError.invalidOutput
         }
-        return preview
+        latestMask = masks
+        latestCandidate = candidate
+        latestVisionMatte = nil
+        return Selection(overlay: preview, backend: .mobileSAM, candidate: candidate, usedFallback: usedFallback)
     }
-
-    func selectedCandidateIndex() -> Int { latestCandidate }
-
-    func hasSelectionVariations() -> Bool { latestVisionMatte == nil }
 
     func selectCandidate(_ index: Int) throws -> CGImage {
         if let latestVisionMatte { return try makeVisionPreview(latestVisionMatte) }
@@ -192,7 +204,8 @@ actor MagicSelectionEngine {
         CGImageDestinationAddImage(destination, image, nil)
         guard CGImageDestinationFinalize(destination) else { throw MagicSelectionError.encodingFailed }
         return GeneratedMask(kind: .magic, pngData: data as Data,
-                             width: image.width, height: image.height).validated
+                             width: image.width, height: image.height,
+                             magicSelectionBackend: latestVisionMatte == nil ? .mobileSAM : .vision).validated
     }
 
     private var sourceExtent: CGRect {
