@@ -1488,7 +1488,9 @@
 "The repair model could not reconstruct this area." = "Le modèle de retouche n’a pas pu reconstruire cette zone.";
 "Download offline repair model · 217 MB" = "Télécharger le modèle de retouche hors ligne · 217 Mo";
 "Small areas use a local source. Larger areas use the offline reconstruction model." = "Les petites zones utilisent une source locale. Les zones plus grandes utilisent le modèle de reconstruction hors ligne.";
-"Downloading and preparing repair model…" = "Téléchargement et préparation du modèle de retouche…";
+"Connecting to download the repair model…" = "Connexion pour télécharger le modèle de retouche…";
+"Downloading repair model…" = "Téléchargement du modèle de retouche…";
+"Preparing repair model…" = "Préparation du modèle de retouche…";
 "Offline reconstruction" = "Reconstruction hors ligne";
 "Local source" = "Source locale";
 "Reconstruct area" = "Reconstruire la zone";

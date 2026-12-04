@@ -126,11 +126,7 @@ final class CreativeFeedbackUITests: XCTestCase {
         let toggle = app.buttons["manual-healing-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30))
         useEraserBrush(in: app)
-        let download = app.buttons["eraser-download-model"]
-        if download.exists {
-            download.tap()
-            XCTAssertTrue(download.waitForNonExistence(timeout: 150))
-        }
+        installEraserModelIfNeeded(in: app)
         toggle.tap()
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Ready'"), object: toggle)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed)
@@ -163,6 +159,18 @@ final class CreativeFeedbackUITests: XCTestCase {
         if mode.exists { mode.buttons["Brush"].tap() }
     }
 
+    @MainActor private func installEraserModelIfNeeded(in app: XCUIApplication) {
+        let download = app.buttons["eraser-download-model"]
+        guard download.exists else { return }
+        download.tap()
+        let cancel = app.buttons["eraser-cancel-model-download"]
+        let preparing = app.descendants(matching: .any)["eraser-model-preparing"].firstMatch
+        let installed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            !download.exists && !cancel.exists && !preparing.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [installed], timeout: 150), .completed)
+    }
+
     @MainActor func testEraserObjectModeDefaultsToObjectAndKeepsBrushControls() throws {
         guard #available(iOS 27, *) else { throw XCTSkip("Object mode requires iOS 27.") }
         continueAfterFailure = false
@@ -193,11 +201,7 @@ final class CreativeFeedbackUITests: XCTestCase {
         app.launch()
         let toggle = app.buttons["manual-healing-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30))
-        let download = app.buttons["eraser-download-model"]
-        if download.exists {
-            download.tap()
-            XCTAssertTrue(download.waitForNonExistence(timeout: 150))
-        }
+        installEraserModelIfNeeded(in: app)
         toggle.tap()
         let canvas = app.descendants(matching: .any)["photo-canvas"].firstMatch
         canvas.coordinate(withNormalizedOffset: .init(dx: 0.49, dy: 0.45)).tap()

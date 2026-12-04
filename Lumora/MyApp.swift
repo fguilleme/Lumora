@@ -1,6 +1,9 @@
 import SwiftUI
 
 @main struct MyApp: App {
+    @UIApplicationDelegateAdaptor(RepairModelBackgroundDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG
@@ -11,6 +14,9 @@ import SwiftUI
             #else
             ContentView()
             #endif
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            RepairModelDownload.shared.setAppActive(phase == .active)
         }
     }
 }

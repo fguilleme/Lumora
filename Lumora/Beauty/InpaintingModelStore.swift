@@ -15,7 +15,26 @@ enum InpaintingError: LocalizedError {
 
 /// Only model files are downloaded. Photos and masks stay on the device.
 actor InpaintingModelStore {
+    struct ModelFile: Sendable {
+        let path: String
+        let size: Int64
+        let sha256: String
+
+        var remoteURL: URL {
+            InpaintingModelStore.remotePackage.appendingPathComponent(path)
+        }
+    }
+
     static let shared = InpaintingModelStore()
+    private static let remotePackage = URL(string: "https://huggingface.co/mlboydaisuke/LaMa-CoreML/resolve/5ed76e3799ab4cad31381750d29880c267477e18/LaMa.mlpackage/")!
+    static let files = [
+        ModelFile(path: "Manifest.json", size: 617,
+                  sha256: "c814fff3cedf827c044094545ef80b0280b6cb8dd0e5c0bcf69fd31921191e58"),
+        ModelFile(path: "Data/com.apple.CoreML/model.mlmodel", size: 1_101_809,
+                  sha256: "06a100ef99e0fd16326a3a8c4a687d13f7b26f544ea906a75338932d8554f953"),
+        ModelFile(path: "Data/com.apple.CoreML/weights/weight.bin", size: 215_544_960,
+                  sha256: "d0541f6044a94cd4982bfdac074fc1ccfe11d8f1f590c299d6b5071b501fc184")
+    ]
     static var modelURL: URL {
         #if DEBUG
         if let path = ProcessInfo.processInfo.environment["LUMORA_INPAINT_MODEL_PATH"] {
@@ -25,57 +44,30 @@ actor InpaintingModelStore {
         return URL.applicationSupportDirectory.appendingPathComponent("LumoraModels/LaMa-v1.mlmodelc", isDirectory: true)
     }
     static var isInstalled: Bool { FileManager.default.fileExists(atPath: modelURL.path) }
-    private var installation: Task<URL, Error>?
 
-    func install() async throws -> URL {
-        if Self.isInstalled { return Self.modelURL }
-        if let installation { return try await installation.value }
-        let task = Task { try await self.downloadAndCompile() }
-        installation = task
-        defer { installation = nil }
-        return try await task.value
-    }
-
-    private func downloadAndCompile() async throws -> URL {
+    func install(from package: URL) async throws {
+        guard !Self.isInstalled else { return }
         let manager = FileManager.default
-        let staging = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let package = staging.appendingPathComponent("LaMa.mlpackage", isDirectory: true)
-        try manager.createDirectory(at: package, withIntermediateDirectories: true)
-        defer { try? manager.removeItem(at: staging) }
-        let revision = "5ed76e3799ab4cad31381750d29880c267477e18"
-        let base = "https://huggingface.co/mlboydaisuke/LaMa-CoreML/resolve/\(revision)/LaMa.mlpackage/"
-        let files = [
-            ("Manifest.json", "c814fff3cedf827c044094545ef80b0280b6cb8dd0e5c0bcf69fd31921191e58"),
-            ("Data/com.apple.CoreML/model.mlmodel", "06a100ef99e0fd16326a3a8c4a687d13f7b26f544ea906a75338932d8554f953"),
-            ("Data/com.apple.CoreML/weights/weight.bin", "d0541f6044a94cd4982bfdac074fc1ccfe11d8f1f590c299d6b5071b501fc184")
-        ]
-        for (path, expected) in files {
-            let (temporary, response) = try await URLSession.shared.download(from: URL(string: base + path)!)
-            defer { try? manager.removeItem(at: temporary) }
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw InpaintingError.invalidDownload }
-            let handle = try FileHandle(forReadingFrom: temporary)
+        for file in Self.files {
+            let handle = try FileHandle(forReadingFrom: package.appendingPathComponent(file.path))
             defer { try? handle.close() }
             var hash = SHA256()
             while let data = try handle.read(upToCount: 1_048_576), !data.isEmpty {
                 try Task.checkCancellation()
                 hash.update(data: data)
             }
-            guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == expected else {
+            guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == file.sha256 else {
                 throw InpaintingError.invalidDownload
             }
-            let destination = package.appendingPathComponent(path)
-            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try manager.moveItem(at: temporary, to: destination)
         }
-        let compiled = try await MLModel.compileModel(at: package)
+        var compiled = try await MLModel.compileModel(at: package)
         defer { try? manager.removeItem(at: compiled) }
+        try Task.checkCancellation()
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try compiled.setResourceValues(values)
         let destination = Self.modelURL
         try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try manager.moveItem(at: compiled, to: destination)
-        var excluded = destination
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try excluded.setResourceValues(values)
-        return destination
     }
 }

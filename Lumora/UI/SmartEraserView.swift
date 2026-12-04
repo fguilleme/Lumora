@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SmartEraserView: View {
     let session: EditorSession
+    private let modelDownload = RepairModelDownload.shared
     @State private var selectedParameter = "eraser-size"
     var body: some View {
         ScrollView {
@@ -32,24 +33,57 @@ struct SmartEraserView: View {
                         onEnd: { },
                         onReset: { _ in session.eraserBrushDiameter = 44 })
                 }
-                if !session.repairModelInstalled {
-                    Button("Download offline repair model · 217 MB", systemImage: "arrow.down.circle") {
-                        session.downloadRepairModel()
-                    }
-                    .disabled(session.downloadingRepairModel)
-                    .accessibilityIdentifier("eraser-download-model")
-                    Text(session.eraserMode == .object
-                         ? "Object removal needs the offline repair model."
-                         : "Small areas use a local source. Larger areas use the offline reconstruction model.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if session.downloadingRepairModel {
-                    AnimatedLoadingMessage("Downloading and preparing repair model…", compact: true)
-                }
+                modelDownloadControls
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 14)
         }
         .accessibilityIdentifier("smart-eraser-controls")
+    }
+
+    @ViewBuilder private var modelDownloadControls: some View {
+        switch modelDownload.state {
+        case .installed:
+            EmptyView()
+        case .idle, .failed:
+            Button("Download offline repair model · 217 MB", systemImage: "arrow.down.circle") {
+                modelDownload.start()
+            }
+            .accessibilityIdentifier("eraser-download-model")
+            if case .failed(let message) = modelDownload.state {
+                Text(message).accessibilityIdentifier("eraser-download-error")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text(session.eraserMode == .object
+                     ? "Object removal needs the offline repair model."
+                     : "Small areas use a local source. Larger areas use the offline reconstruction model.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        case .downloading:
+            HStack(spacing: 12) {
+                let bytes = modelDownload.downloadedBytes
+                let fraction = Double(bytes) / Double(RepairModelDownload.totalBytes)
+                ProgressView(value: fraction) {
+                    Text(bytes == 0 ? "Connecting to download the repair model…" : "Downloading repair model…")
+                } currentValueLabel: {
+                    Text(fraction, format: .percent.precision(.fractionLength(0)))
+                        .monospacedDigit()
+                }
+                .tint(.mint)
+                .accessibilityIdentifier("eraser-model-download-progress")
+                Button {
+                    modelDownload.cancel()
+                } label: {
+                    Text("Cancel")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("eraser-cancel-model-download")
+            }
+            .font(.caption)
+        case .preparing:
+            AnimatedLoadingMessage("Preparing repair model…", compact: true)
+                .accessibilityIdentifier("eraser-model-preparing")
+        }
     }
 }

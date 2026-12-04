@@ -431,6 +431,9 @@ struct EditorView: View {
             curveSamplingBuffer = nil
         }
         .onDisappear { session.setMaskEditingPreview(false) }
+        .onChange(of: session.repairModelInstalled) { _, installed in
+            if installed { session.repairModelDidInstall() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 if session.iCloudSyncEnabled { Task { await session.loadLibrary() } }

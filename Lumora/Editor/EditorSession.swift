@@ -108,8 +108,7 @@ final class EditorSession {
         changeHealing(id) { $0.resizeTarget(to: radius) }
     }
     private(set) var healingGeneral = false
-    private(set) var downloadingRepairModel = false
-    private(set) var repairModelInstalled = InpaintingModelStore.isInstalled
+    var repairModelInstalled: Bool { RepairModelDownload.shared.state == .installed }
     var healingCorrections: [ManualBlemishCorrection] {
         get { healingGeneral ? state.repairs.map(\.correction) : state.beauty.corrections }
         set {
@@ -351,18 +350,9 @@ final class EditorSession {
         selectedHealingID = nil; history.commit(state); persist(); requestRender(.high)
     }
 
-    func downloadRepairModel() {
-        guard !downloadingRepairModel else { return }
-        downloadingRepairModel = true
-        Task {
-            defer { downloadingRepairModel = false }
-            do {
-                _ = try await InpaintingModelStore.shared.install()
-                repairModelInstalled = true
-                healingNotice = nil
-                refreshGeneratedRepair()
-            } catch { self.error = error.localizedDescription }
-        }
+    func repairModelDidInstall() {
+        healingNotice = nil
+        refreshGeneratedRepair()
     }
 
     func refreshGeneratedRepair() {

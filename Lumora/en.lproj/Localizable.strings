@@ -1482,7 +1482,9 @@
 "The repair model could not reconstruct this area." = "The repair model could not reconstruct this area.";
 "Download offline repair model · 217 MB" = "Download offline repair model · 217 MB";
 "Small areas use a local source. Larger areas use the offline reconstruction model." = "Small areas use a local source. Larger areas use the offline reconstruction model.";
-"Downloading and preparing repair model…" = "Downloading and preparing repair model…";
+"Connecting to download the repair model…" = "Connecting to download the repair model…";
+"Downloading repair model…" = "Downloading repair model…";
+"Preparing repair model…" = "Preparing repair model…";
 "Offline reconstruction" = "Offline reconstruction";
 "Local source" = "Local source";
 "Reconstruct area" = "Reconstruct area";
