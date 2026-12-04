@@ -427,10 +427,10 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
                     HelpItem("Reset a range", "Restores the current family's three values without changing the other seven.")
                 ]),
                 HelpSection("Grading", [
-                    HelpItem("Choose a tint", "Tap the current color to open a large wheel. The filled marker shows the selected color. Move away from the center to increase intensity; at zero, no tint is applied."),
+                    HelpItem("Choose a tint", "Tap the current tint to open the wheel while keeping the photo visible. Move the marker to preview the tint as you adjust it. Move away from the center to increase intensity."),
                     HelpItem("Tonal regions", "Choose Shadows, Midtones, or Highlights. The wheel controls hue and intensity in that region; luminance has a separate control."),
                     HelpItem("Blending and Balance", "Blending softens or distinguishes transitions between regions. Balance shifts the treatment toward dark or light tones."),
-                    HelpItem("Grading presets", "Built-in looks fill only the grading controls. Move the wheel or a slider afterward; the state becomes Custom.")
+                    HelpItem("Grading presets", "The three swatches beside the style name show the tints for shadows, midtones, and highlights. Adjusting the wheel or a control changes the style to Custom.")
                 ])
             ]
         case .effects:

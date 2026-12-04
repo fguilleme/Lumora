@@ -23,12 +23,28 @@ struct ColorToolsView: View {
     @Binding var mode: Mode
     @Binding var channel: MixerChannel
     @Binding var showsZones: Bool
+    @Binding var editingRange: GradingRange?
     var preparingZones = false
     @State private var mixerParameter = MixerComponent.hue.rawValue
     @State private var gradingRange = GradingRange.shadows
     @State private var gradingParameter = "saturation"
 
     var body: some View {
+        Group {
+            if mode == .grading, let range = editingRange {
+                GradingWheelEditor(grading: grading, range: range,
+                                   onBegin: onBegin, onChange: onGradingChange, onEnd: onEnd,
+                                   onClose: { editingRange = nil })
+            } else {
+                controls
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("color-tools-controls")
+        .onDisappear(perform: onEnd)
+    }
+
+    private var controls: some View {
         VStack(spacing: 4) {
             HStack(spacing: 4) {
                 ForEach(Mode.allCases) { item in
@@ -57,14 +73,12 @@ struct ColorToolsView: View {
                                    channel: $channel, selectedID: $mixerParameter,
                                    showsZones: $showsZones, preparingZones: preparingZones)
                 } else {
-                    ColorGradingView(grading: grading, selected: $gradingRange, selectedID: $gradingParameter, onBegin: onBegin,
-                                     onChange: onGradingChange, onEnd: onEnd)
+                    ColorGradingView(grading: grading, selected: $gradingRange, selectedID: $gradingParameter,
+                                     onBegin: onBegin, onChange: onGradingChange, onEnd: onEnd,
+                                     editingRange: $editingRange)
                 }
             }
             .accessibilityIdentifier(mode == .mixer ? "mixer-controls" : "grading-controls")
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("color-tools-controls")
-        .onDisappear(perform: onEnd)
     }
 }

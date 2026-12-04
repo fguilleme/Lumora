@@ -7,7 +7,10 @@ struct ColorGradingView: View {
     let onBegin: (String) -> Void
     let onChange: (ColorGrading) -> Void
     let onEnd: () -> Void
-    @State private var editingRange: GradingRange?
+    @Binding var editingRange: GradingRange?
+    private var currentTint: Color {
+        ColorWheel.tint(hue: grading[selected].hue, saturation: grading[selected].saturation)
+    }
 
     var body: some View {
         VStack(spacing: 4) {
@@ -37,8 +40,7 @@ struct ColorGradingView: View {
             HStack(spacing: 10) {
                 Button { onEnd(); editingRange = selected } label: {
                     HStack(spacing: 7) {
-                        Circle().fill(Color(hue: grading[selected].hue / 360,
-                                            saturation: grading[selected].saturation / 100, brightness: 1))
+                        Circle().fill(currentTint)
                             .frame(width: 26, height: 26)
                             .overlay(Circle().stroke(.white.opacity(0.7), lineWidth: 1))
                         VStack(alignment: .leading, spacing: 1) {
@@ -71,18 +73,13 @@ struct ColorGradingView: View {
         .padding(.horizontal, 12).padding(.bottom, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("grading-content")
-        .sheet(item: $editingRange) { range in
-            GradingWheelEditor(grading: grading, range: range,
-                               onBegin: onBegin, onChange: onChange, onEnd: onEnd)
-                .presentationDetents([.height(560), .large])
-                .presentationDragIndicator(.visible)
-        }
         .onDisappear(perform: onEnd)
     }
     private var parameters: [LinearAdjustmentParameter] {
         [
             .init(id: "saturation", title: String(localized: "Intensity"), value: grading[selected].saturation, range: 0...100, step: 1, precision: 0, resetValue: 0),
-            .init(id: "hue", title: String(localized: "Hue"), value: grading[selected].hue, range: 0...360, step: 1, precision: 0, unit: "°", resetValue: 0),
+            .init(id: "hue", title: String(localized: "Hue"), value: grading[selected].hue,
+                  range: 0...360, step: 1, precision: 0, unit: "°", resetValue: 0, valueSwatch: currentTint),
             .init(id: "luminance", title: String(localized: "Luminance"), value: grading[selected].luminance, range: -100...100, step: 1, precision: 0, resetValue: 0),
             .init(id: "blending", title: String(localized: "Blending"), value: grading.blending, range: 0...100, step: 1, precision: 0, resetValue: 50),
             .init(id: "balance", title: String(localized: "Balance"), value: grading.balance, range: -100...100, step: 1, precision: 0, resetValue: 0)
@@ -102,46 +99,44 @@ struct ColorGradingView: View {
     }
 }
 
-private struct GradingWheelEditor: View {
+struct GradingWheelEditor: View {
     let grading: ColorGrading
     let range: GradingRange
     let onBegin: (String) -> Void
     let onChange: (ColorGrading) -> Void
     let onEnd: () -> Void
-    @Environment(\.dismiss) private var dismiss
+    let onClose: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                ViewThatFits(in: .horizontal) {
-                    if !dynamicTypeSize.isAccessibilitySize {
-                        HStack(spacing: 16) {
-                            wheel.frame(width: 220, height: 220)
-                            details.frame(width: 300)
-                        }
-                    }
-                    VStack(spacing: 12) {
-                        wheel.frame(width: 280, height: 280)
+        GeometryReader { geometry in
+            if geometry.size.width >= 345 && !dynamicTypeSize.isAccessibilitySize {
+                let diameter = max(0, min(280, geometry.size.height, geometry.size.width - 104))
+                HStack(spacing: 8) {
+                    wheel.frame(width: diameter, height: diameter)
+                    VStack(alignment: .leading, spacing: 6) {
                         details
+                        resetButton
+                        doneButton
                     }
+                    .frame(width: 84)
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity)
-            }
-            .background(.black)
-            .navigationTitle(range == .global ? String(localized: "Whole photo") : range.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { onEnd(); dismiss() }
-                        .accessibilityIdentifier("grading-wheel-done")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                let diameter = max(0, min(280, geometry.size.width - 24, geometry.size.height - 44))
+                VStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        ScrollView(.horizontal, showsIndicators: false) { details }
+                        resetButton
+                        doneButton
+                    }
+                    .padding(.horizontal, 12)
+                    wheel.frame(width: diameter, height: diameter)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .onDisappear(perform: onEnd)
         }
-        .tint(.mint)
-        .preferredColorScheme(.dark)
+        .onDisappear(perform: onEnd)
     }
 
     private var wheel: some View {
@@ -155,31 +150,45 @@ private struct GradingWheelEditor: View {
                    }, onEnd: onEnd)
     }
     private var details: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                Circle().fill(Color(hue: grading[range].hue / 360,
-                                    saturation: grading[range].saturation / 100, brightness: 1))
-                    .frame(width: 32, height: 32)
-                    .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 1))
-                    .accessibilityIdentifier("grading-current-color")
-                Text(String(format: NSLocalizedString("Hue %d° · intensity %d", comment: "Selected grading color"),
-                            Int(grading[range].hue), Int(grading[range].saturation)))
-                    .font(.subheadline.monospacedDigit())
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("grading-wheel-info")
-            Text("Move around the wheel to choose a tint. Move away from the center to increase its intensity.")
-                .font(.caption).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button("Remove tint", systemImage: "arrow.counterclockwise") {
-                onEnd(); onBegin(String(localized: "Remove tint"))
-                var updated = grading
-                updated[range].saturation = 0
-                onChange(updated); onEnd()
-            }
-            .buttonStyle(.bordered)
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("grading-clear-tint")
+        VStack(alignment: .leading, spacing: 3) {
+            Text(range == .global ? String(localized: "Whole photo") : range.title)
+                .font(.caption.weight(.medium))
+            Text(String(format: NSLocalizedString("Hue %d° · intensity %d", comment: "Selected grading color"),
+                        Int(grading[range].hue), Int(grading[range].saturation)))
+                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("grading-wheel-info")
+    }
+
+    private var resetButton: some View {
+        Button {
+            onEnd(); onBegin(String(localized: "Remove tint"))
+            var updated = grading
+            updated[range].saturation = 0
+            onChange(updated); onEnd()
+        } label: {
+            Image(systemName: "arrow.counterclockwise")
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Remove tint")
+        .accessibilityIdentifier("grading-clear-tint")
+    }
+
+    private var doneButton: some View {
+        Button {
+            onEnd()
+            onClose()
+        } label: {
+            Text("Done")
+                .font(.caption.weight(.medium))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.mint)
+        .accessibilityIdentifier("grading-wheel-done")
     }
 }

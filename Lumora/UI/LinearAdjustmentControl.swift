@@ -12,6 +12,7 @@ struct LinearAdjustmentParameter: Identifiable, Equatable {
     let resetValue: Double
     var isEnabled: Bool = true
     var group: String? = nil
+    var valueSwatch: Color? = nil
 
     var formattedValue: String {
         value.formatted(.number.precision(.fractionLength(precision))) + unit
@@ -173,9 +174,18 @@ struct LinearAdjustmentControl<Accessory: View>: View {
             VStack(spacing: 1) {
                 Text(parameter.title).font(.caption2).lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
-                Text(parameter.formattedValue)
-                    .font(.caption.monospacedDigit()).monospacedDigit()
-                    .foregroundStyle(active ? Color.mint : Color.secondary)
+                HStack(spacing: 4) {
+                    if let swatch = parameter.valueSwatch {
+                        Circle()
+                            .fill(swatch)
+                            .frame(width: 11, height: 11)
+                            .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                            .accessibilityHidden(true)
+                    }
+                    Text(parameter.formattedValue)
+                        .font(.caption.monospacedDigit()).monospacedDigit()
+                        .foregroundStyle(active ? Color.mint : Color.secondary)
+                }
             }
             .padding(.horizontal, 8)
             .frame(minWidth: 70, minHeight: 44)

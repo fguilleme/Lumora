@@ -69,7 +69,7 @@
 "Brush" = "Brush";
 "Brush mode" = "Brush mode";
 "Build an effect stack" = "Build an effect stack";
-"Built-in looks fill only the grading controls. Move the wheel or a slider afterward; the state becomes Custom." = "Built-in looks fill only the grading controls. Move the wheel or a slider afterward; the state becomes Custom.";
+"The three swatches beside the style name show the tints for shadows, midtones, and highlights. Adjusting the wheel or a control changes the style to Custom." = "The three swatches beside the style name show the tints for shadows, midtones, and highlights. Adjusting the wheel or a control changes the style to Custom.";
 "Buttons rotate by quarter-turns or flip horizontally or vertically. Reset restores the geometry controls to their initial values." = "Buttons rotate by quarter-turns or flip horizontally or vertically. Reset restores the geometry controls to their initial values.";
 "Cancel" = "Cancel";
 "Cancel export" = "Cancel export";
@@ -1561,7 +1561,7 @@
 
 "Tap Areas to highlight the selected color family on the photo. The preview follows the active mask, if any. It is never exported and does not change any adjustment." = "Tap Areas to highlight the selected color family on the photo. The preview follows the active mask, if any. It is never exported and does not change any adjustment.";
 
-"Tap the current color to open a large wheel. The filled marker shows the selected color. Move away from the center to increase intensity; at zero, no tint is applied." = "Tap the current color to open a large wheel. The filled marker shows the selected color. Move away from the center to increase intensity; at zero, no tint is applied.";
+"Tap the current tint to open the wheel while keeping the photo visible. Move the marker to preview the tint as you adjust it. Move away from the center to increase intensity." = "Tap the current tint to open the wheel while keeping the photo visible. Move the marker to preview the tint as you adjust it. Move away from the center to increase intensity.";
 
 "Color in the photo" = "Color in the photo";
 

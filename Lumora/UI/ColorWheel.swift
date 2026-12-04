@@ -12,6 +12,10 @@ struct ColorWheel: View {
     let onEnd: () -> Void
     @State private var interacting = false
 
+    static func tint(hue: Double, saturation: Double) -> Color {
+        Color(hue: hue / 360, saturation: saturation / 100, brightness: 1)
+    }
+
     var body: some View {
         GeometryReader { geometry in
             let diameter = min(geometry.size.width, geometry.size.height) - 20
@@ -24,7 +28,7 @@ struct ColorWheel: View {
                     .overlay(Circle().stroke(selected ? Color.white : .white.opacity(0.3), lineWidth: selected ? 2 : 1))
                     .frame(width: diameter, height: diameter)
                     .position(center)
-                Circle().fill(Color(hue: hue / 360, saturation: saturation / 100, brightness: 1))
+                Circle().fill(Self.tint(hue: hue, saturation: saturation))
                     .overlay(Circle().stroke(.black.opacity(0.85), lineWidth: 5))
                     .overlay(Circle().stroke(.white, lineWidth: 2))
                     .frame(width: 20, height: 20)

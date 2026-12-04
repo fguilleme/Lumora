@@ -69,7 +69,7 @@
 "Brush" = "Pinceau";
 "Brush mode" = "Mode du pinceau";
 "Build an effect stack" = "Construire une pile";
-"Built-in looks fill only the grading controls. Move the wheel or a slider afterward; the state becomes Custom." = "Les styles proposés remplissent uniquement le coloration. Vous pouvez ensuite déplacer la roue ou les curseurs ; l’état devient Personnalisé.";
+"The three swatches beside the style name show the tints for shadows, midtones, and highlights. Adjusting the wheel or a control changes the style to Custom." = "Les trois pastilles à côté du nom du style montrent les teintes des ombres, des tons moyens et des hautes lumières. Modifier la roue ou un réglage fait passer le style à Personnalisé.";
 "Buttons rotate by quarter-turns or flip horizontally or vertically. Reset restores the geometry controls to their initial values." = "Les boutons tournent par quarts de tour ou inversent horizontalement/verticalement. Réinitialiser remet les corrections de ce panneau à leur état initial.";
 "Cancel" = "Annuler";
 "Cancel export" = "Annuler l’export";
@@ -1569,7 +1569,7 @@
 
 "Tap Areas to highlight the selected color family on the photo. The preview follows the active mask, if any. It is never exported and does not change any adjustment." = "Touchez Zones pour mettre en évidence la famille de couleurs choisie dans la photo. Cet aperçu tient compte du masque actif, le cas échéant. Il ne modifie aucun réglage et ne figure jamais dans l’export.";
 
-"Tap the current color to open a large wheel. The filled marker shows the selected color. Move away from the center to increase intensity; at zero, no tint is applied." = "Touchez la couleur actuelle pour ouvrir une grande roue. Le repère rempli indique la couleur choisie. Éloignez-vous du centre pour augmenter l’intensité ; à zéro, aucune teinte n’est appliquée.";
+"Tap the current tint to open the wheel while keeping the photo visible. Move the marker to preview the tint as you adjust it. Move away from the center to increase intensity." = "Touchez la teinte actuelle pour ouvrir la roue tout en gardant la photo visible. La photo se met à jour quand vous déplacez le repère. Éloignez-le du centre pour augmenter l’intensité.";
 
 "Color in the photo" = "Couleur dans la photo";
 

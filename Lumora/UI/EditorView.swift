@@ -42,6 +42,7 @@ struct EditorView: View {
     @State private var selectedLightParameter = Adjustment.exposure.rawValue
     @State private var selectedColorParameter = Adjustment.temperature.rawValue
     @State private var colorToolsMode = ColorToolsView.Mode.mixer
+    @State private var gradingWheelRange: GradingRange?
     @State private var mixerChannel = MixerChannel.red
     @State private var mixerZonesVisible = false
     @State private var mixerCoverageImage: CGImage?
@@ -389,6 +390,7 @@ struct EditorView: View {
         }
         .onChange(of: panel) { _, newPanel in
             session.closeHealing()
+            if newPanel != .colorTools { gradingWheelRange = nil }
             session.setMaskEditingPreview(controlsVisible && newPanel == .masks)
             if newPanel == .beauty { Task { await session.analyzeBeautyFaces() } }
             if newPanel == .curve { curveEditMode = true }
@@ -400,12 +402,14 @@ struct EditorView: View {
             if !visible {
                 focusedAdjustmentID = nil
                 curveEyedropper = false
+                gradingWheelRange = nil
                 session.finishInteraction()
                 session.closeHealing()
             }
         }
         .onChange(of: session.document?.id) { _, _ in
             aiController.documentChanged()
+            gradingWheelRange = nil
             session.closeHealing()
             curveEditMode = panel == .curve; curveEyedropper = false
             curveSelectedPoint = nil
@@ -425,6 +429,7 @@ struct EditorView: View {
         }
         .onChange(of: session.selectedMaskID) { _, _ in
             focusedAdjustmentID = nil
+            gradingWheelRange = nil
             curveSelectedPoint = nil
             curveEyedropper = false
             curveSample = nil
@@ -450,7 +455,10 @@ struct EditorView: View {
             await updateMixerCoverage()
         }
         .onChange(of: activeToolPanel) { _, active in if active != .colorTools { mixerZonesVisible = false } }
-        .onChange(of: colorToolsMode) { _, mode in if mode != .mixer { mixerZonesVisible = false } }
+        .onChange(of: colorToolsMode) { _, mode in
+            if mode == .mixer { gradingWheelRange = nil }
+            else { mixerZonesVisible = false }
+        }
     }
 
     private func updateMixerCoverage() async {
@@ -501,7 +509,7 @@ struct EditorView: View {
         case .light, .color: 154
         case .detail: 118
         case .curve: 272
-        case .colorTools: 264
+        case .colorTools: gradingWheelRange == nil ? 264 : 280
         case .geometry: 220
         default: 252
         }
@@ -809,6 +817,7 @@ struct EditorView: View {
                            onGradingChange: session.setGrading,
                            onEnd: session.finishInteraction,
                            mode: $colorToolsMode, channel: $mixerChannel, showsZones: $mixerZonesVisible,
+                           editingRange: $gradingWheelRange,
                            preparingZones: mixerCoverageRequest != nil && mixerCoverageImage == nil)
         case .creative:
             CreativeEffectsView(session: session, selected: $selectedCreativeEffectID)
