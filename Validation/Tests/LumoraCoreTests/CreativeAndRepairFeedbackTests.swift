@@ -176,8 +176,8 @@ private func renderedPixels(_ image: CIImage) -> [Float] {
         targetRadius: 0.05, sourceCenter: .init(x: 0.2, y: 0.2))
     correction.generalRepair = true
     correction.feather = 0.15
-    let (png, rect) = try InpaintingRenderer.generate(image, correction: correction, context: CIContext())
-    let repair = ImageRepair(correction: correction, patchPNG: png, patchRect: rect, usesInpainting: true)
+    let repair = try InpaintingRenderer.generate(image, correction: correction, context: CIContext())
+    #expect(repair.patchMaskPNG == nil)
     let output = try ImageRepairRenderer.apply(image, repairs: [repair])
     let before = renderedPixels(image), after = renderedPixels(output)
     let targetPixel = CGRect(x: 160, y: 360, width: 1, height: 1)

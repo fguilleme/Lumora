@@ -84,6 +84,22 @@ final class EditorSession {
     private(set) var eraserMode: EraserMode = EditorSession.supportsEraserObjectMode ? .object : .brush
     private(set) var pendingEraserObject: ManualBlemishCorrection?
     @ObservationIgnored private let eraserObjectDetector = EraserObjectDetector()
+    #if DEBUG
+    var inpaintingDiagnosticsEnabled = false
+    private(set) var lastInpaintingDiagnostics: URL?
+    #endif
+    private func startInpaintingDiagnostics() -> InpaintingDiagnostics? {
+        #if DEBUG
+        if inpaintingDiagnosticsEnabled { return InpaintingDiagnostics() }
+        #endif
+        return nil
+    }
+
+    private func finishInpaintingDiagnostics(_ diagnostics: InpaintingDiagnostics?) {
+        #if DEBUG
+        if let result = diagnostics?.finish() { lastInpaintingDiagnostics = result }
+        #endif
+    }
     var eraserObjectMode: Bool { healingGeneral && eraserMode == .object }
     var healingProgressTitle: String {
         if pendingEraserObject != nil { return String(localized: "Reconstructing background…") }
@@ -118,6 +134,7 @@ final class EditorSession {
                         var comparable = repair.correction
                         comparable.strength = correction.strength
                         comparable.enabled = correction.enabled
+                        comparable.repairExposure = correction.repairExposure
                         if comparable == correction {
                             repair.correction = correction
                             return repair
@@ -236,7 +253,10 @@ final class EditorSession {
                     let needsModel = ImageRepair.needsInpainting(proposal.correction) || proposal.correction.confidence < 0.35
                     if needsModel {
                         guard let sourceURL else { return }
-                        repair = try await engine.generateRepair(url: sourceURL, state: snapshot, correction: proposal.correction)
+                        let diagnostics = startInpaintingDiagnostics()
+                        defer { finishInpaintingDiagnostics(diagnostics) }
+                        repair = try await engine.generateRepair(url: sourceURL, state: snapshot,
+                                                                 correction: proposal.correction, diagnostics: diagnostics)
                     } else { repair = ImageRepair(correction: proposal.correction) }
                     guard !Task.isCancelled, token == healingToken, document?.id == id, state == snapshot else { return }
                 }
@@ -260,17 +280,23 @@ final class EditorSession {
         healingNotice = nil
         healingToken &+= 1
         let token = healingToken, snapshot = state
+        let diagnostics = startInpaintingDiagnostics()
         healingTask = Task {
             defer {
+                finishInpaintingDiagnostics(diagnostics)
                 if token == healingToken {
                     pendingEraserObject = nil
                     healingPreparing = false
                 }
             }
             do {
+                let selectionSource = ContinuousClock.now
                 let image = try await engine.prepareEraserObjectImage(url: sourceURL, state: snapshot)
+                diagnostics?.phase("selectionSourcePreparation", since: selectionSource)
                 guard token == healingToken, document?.id == documentID, state == snapshot else { return }
-                let mask = try await eraserObjectDetector.detect(at: point, in: image)
+                let segmentation = ContinuousClock.now
+                let mask = try await eraserObjectDetector.detect(at: point, in: image, diagnostics: diagnostics)
+                diagnostics?.phase("segmentation", since: segmentation)
                 try Task.checkCancellation()
                 guard token == healingToken, document?.id == documentID, state == snapshot else { return }
                 guard let mask else {
@@ -282,7 +308,8 @@ final class EditorSession {
                 correction.version = 3
                 correction.objectMask = mask
                 pendingEraserObject = correction
-                let repair = try await engine.generateRepair(url: sourceURL, state: snapshot, correction: correction)
+                let repair = try await engine.generateRepair(url: sourceURL, state: snapshot, correction: correction,
+                                                             diagnostics: diagnostics)
                 try Task.checkCancellation()
                 guard token == healingToken, document?.id == documentID, state == snapshot else { return }
                 history.begin(String(localized: "Remove object"), state: state)
@@ -313,13 +340,18 @@ final class EditorSession {
         if !interacting { history.commit(state); persist() }
     }
     func paintHealing(_ visible: MaskPoint) {
-        guard healingActive, healingPaintZone, let map=healingGeometry, let c=selectedHealing, c.objectMask == nil else {return}
+        guard healingActive, healingPaintZone, let map=healingGeometry, let c=selectedHealing else {return}
         let point=map.canonical(visible)
         guard (0...1).contains(point.x), (0...1).contains(point.y) else {return}
         let radius = healingGeneral ? map.brushRadius(diameter: eraserBrushDiameter, at: visible,
                                                      viewport: healingViewportSize) : healingBrushRadius
         if !healingDrawing {
             guard (c.targetStrokes?.count ?? 0)<128 else {return}
+            if healingGeneral, healingPreparing, pendingEraserObject == nil {
+                healingToken &+= 1
+                healingTask?.cancel()
+                healingPreparing = false
+            }
             beginInteraction(String(localized:"Target area"));healingDrawing=true
             changeHealing(c.id) { value in
                 if value.targetStrokes == nil {value.targetStrokes=[]}
@@ -379,10 +411,15 @@ final class EditorSession {
         healingPreparing = true
         healingToken &+= 1
         let token = healingToken, snapshot = state, documentID = document?.id
+        let diagnostics = startInpaintingDiagnostics()
         healingTask = Task {
-            defer { if token == healingToken { healingPreparing = false } }
+            defer {
+                finishInpaintingDiagnostics(diagnostics)
+                if token == healingToken { healingPreparing = false }
+            }
             do {
-                let generated = try await engine.generateRepair(url: sourceURL, state: snapshot, correction: correction)
+                let generated = try await engine.generateRepair(url: sourceURL, state: snapshot, correction: correction,
+                                                                diagnostics: diagnostics)
                 guard token == healingToken, !Task.isCancelled, document?.id == documentID, state == snapshot,
                       let index = state.repairs.firstIndex(where: { $0.id == correction.id }) else { return }
                 state.repairs[index] = generated

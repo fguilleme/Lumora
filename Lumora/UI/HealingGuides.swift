@@ -6,6 +6,7 @@ struct HealingGuides: View {
   let selected: UUID?
   var hiddenSources: Set<UUID> = []
   var pendingObject: ManualBlemishCorrection?
+  var editingArea = false
   let map: HealingGeometry
   let rect: CGRect
   let onSelect: (UUID) -> Void
@@ -22,7 +23,8 @@ struct HealingGuides: View {
     let extent: CGRect
   }
   private var objectPreviewKey: PreviewKey? {
-    guard let mask = pendingObject?.objectMask else { return nil }
+    let active = editingArea ? corrections.first { $0.id == selected } : nil
+    guard let mask = (pendingObject ?? active)?.objectMask else { return nil }
     let longest = max(map.inputSize.width, map.inputSize.height)
     guard longest > 0 else { return nil }
     let scale = min(1, 640 / longest)
@@ -35,18 +37,24 @@ struct HealingGuides: View {
   }
   var body: some View {
     ZStack {
-      if let objectOverlay, pendingObject != nil {
+      if let objectOverlay, pendingObject != nil, !editingArea {
         Image(decorative: objectOverlay, scale: 1)
           .resizable()
           .frame(width: rect.width, height: rect.height)
           .position(x: rect.midX, y: rect.midY)
+          .opacity(0.49)
           .allowsHitTesting(false)
           .accessibilityHidden(true)
       }
-      if let c=corrections.first(where:{$0.id==selected}), c.objectMask == nil {
+      if let c=corrections.first(where:{$0.id==selected}), c.objectMask == nil || editingArea {
         Canvas { context, _ in
           context.drawLayer { layer in
-            let strokes=[HealingTargetStroke(points:[c.targetCenter],radius:c.targetRadius,erase:false)]+(c.targetStrokes ?? [])
+            if c.objectMask != nil, let objectOverlay {
+              layer.draw(Image(decorative: objectOverlay, scale: 1), in: rect)
+            }
+            let initial = c.objectMask == nil
+              ? [HealingTargetStroke(points:[c.targetCenter],radius:c.targetRadius,erase:false)] : []
+            let strokes=initial+(c.targetStrokes ?? [])
             for stroke in strokes {
               layer.blendMode=stroke.erase ? .destinationOut : .normal
               var prior=stroke.points.first
@@ -69,7 +77,7 @@ struct HealingGuides: View {
               }
             }
           }
-        }.opacity(0.22).allowsHitTesting(false)
+        }.opacity(c.objectMask == nil ? 0.22 : 0.42).allowsHitTesting(false)
       }
       ForEach(corrections) { c in
         if c.id == selected && !hiddenSources.contains(c.id) {
@@ -107,7 +115,7 @@ struct HealingGuides: View {
   }
   private nonisolated static func makeOverlay(_ key: PreviewKey) -> CGImage? {
     guard let matte = try? key.mask.image(in: key.extent, feather: 0.15) else { return nil }
-    let tint = CIImage(color: CIColor(red: 0.1, green: 0.95, blue: 0.75, alpha: 0.35)).cropped(to: key.extent)
+    let tint = CIImage(color: CIColor(red: 0.1, green: 0.95, blue: 0.75, alpha: 0.72)).cropped(to: key.extent)
     let overlay = tint.applyingFilter("CIBlendWithMask", parameters: [
       kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: key.extent),
       kCIInputMaskImageKey: matte

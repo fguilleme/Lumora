@@ -114,6 +114,7 @@ final class CreativeFeedbackUITests: XCTestCase {
         XCTAssertTrue(target.waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["No face detected"].exists)
         XCTAssertTrue(app.staticTexts["Local source"].exists)
+        XCTAssertTrue(app.buttons["parameter-healing-exposure"].exists)
         XCTAssertTrue(undo.isEnabled)
         undo.tap()
         XCTAssertTrue(target.waitForNonExistence(timeout: 5))
@@ -185,6 +186,7 @@ final class CreativeFeedbackUITests: XCTestCase {
         let mode = app.segmentedControls["eraser-mode"]
         XCTAssertTrue(mode.waitForExistence(timeout: 30))
         XCTAssertTrue(mode.buttons["Object"].isSelected)
+        XCTAssertFalse(app.switches["eraser-remove-shadow"].exists)
         XCTAssertTrue(app.buttons["eraser-undo"].exists)
         app.buttons["manual-healing-toggle"].tap()
         XCTAssertTrue(app.staticTexts["Tap the object you want to remove."].exists)
@@ -214,7 +216,12 @@ final class CreativeFeedbackUITests: XCTestCase {
         let target = app.descendants(matching: .any)["healing-target-handle"].firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 60))
         XCTAssertTrue(app.staticTexts["Offline reconstruction"].exists)
-        XCTAssertFalse(app.buttons["healing-zone-mode"].exists)
+        XCTAssertTrue(app.buttons["parameter-healing-exposure"].exists)
+        let editMask = app.buttons["healing-zone-mode"]
+        XCTAssertTrue(editMask.exists)
+        editMask.tap()
+        XCTAssertTrue(app.staticTexts["Paint over any remaining shadow or object detail with Add. Use Erase to protect part of the background."].exists)
+        editMask.tap()
         app.buttons["eraser-undo"].tap()
         XCTAssertTrue(target.waitForNonExistence(timeout: 5))
         app.buttons["Redo"].tap()

@@ -13,7 +13,7 @@ enum ManualHealingRenderer {
       extern "C" { namespace coreimage {
       [[ stitchable ]] float4 manualHeal(sampler original, sampler low, sampler previous, sampler targetMask,
           float2 target, float2 source, float radius, float feather, float strength,
-          float mode, float generalRepair, float eraserVersion, destination dest) {
+          float mode, float generalRepair, float eraserVersion, float repairExposure, destination dest) {
           float2 p = dest.coord();
           float mask=targetMask.sample(targetMask.transform(p)).r;
           if (mode == 0.0 && mask <= 0.0)
@@ -36,7 +36,7 @@ enum ManualHealingRenderer {
               }
               float4 picked=unpremultiply(original.sample(original.transform(p+source-target)));
               float3 prior=unpremultiply(previous.sample(previous.transform(p))).rgb;
-              float3 repaired=max(float3(0),picked.rgb+difference/max(count,1.0));
+              float3 repaired=max(float3(0),picked.rgb+difference/max(count,1.0))*exp2(repairExposure);
               return premultiply(float4(mix(prior,repaired,mask*strength*picked.a),c.a));
           }
           float3 lt = unpremultiply(low.sample(low.transform(p))).rgb;
@@ -84,7 +84,7 @@ enum ManualHealingRenderer {
               // Preserve arbitrary image structure from the selected source patch.
               float3 sourceColor = unpremultiply(original.sample(original.transform(q))).rgb;
               float3 offset = (boundarySum/weightSum-ls)*0.35;
-              result = mix(prior, max(float3(0), sourceColor+offset), w);
+            result = mix(prior, max(float3(0), sourceColor+offset)*exp2(repairExposure), w);
           }
           if (mode == 1.0) result = lt;
           if (mode == 2.0) result = c.rgb-lt+0.18;
@@ -151,7 +151,7 @@ enum ManualHealingRenderer {
           input, low.cropped(to: e), previous ?? input, mask, CIVector(cgPoint: t), CIVector(cgPoint: s),
           r, c.feather,
           c.strength / 100 * min(100, max(0, amount)) / 100, Double(mode),
-          c.generalRepair == true ? 1.0 : 0.0, Double(c.version),
+          c.generalRepair == true ? 1.0 : 0.0, Double(c.version), c.repairExposure ?? 0,
         ])
     else { throw PhotoError.renderFailed }
     return result.cropped(to: mode == 0 ? e : patch)

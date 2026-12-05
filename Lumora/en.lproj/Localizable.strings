@@ -1651,6 +1651,8 @@
 
 // Eraser object selection
 "Eraser mode" = "Eraser mode";
+"Inpainting diagnostics" = "Inpainting diagnostics";
+"View reconstruction stages" = "View reconstruction stages";
 "Object" = "Object";
 "Remove object" = "Remove object";
 "Selecting object…" = "Selecting object…";
@@ -1660,3 +1662,5 @@
 "Tap the object you want to remove." = "Tap the object you want to remove.";
 "Object removal needs the offline repair model." = "Object removal needs the offline repair model.";
 "On iOS 27, tap an object to select it with Vision and reconstruct the background on your device. Use Brush for small details or if Vision cannot isolate the object." = "On iOS 27, tap an object to select it with Vision and reconstruct the background on your device. Use Brush for small details or if Vision cannot isolate the object.";
+"Paint over any remaining shadow or object detail with Add. Use Erase to protect part of the background." = "Paint over any remaining shadow or object detail with Add. Use Erase to protect part of the background.";
+"Repair exposure" = "Repair exposure";

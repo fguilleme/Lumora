@@ -400,7 +400,8 @@ actor RenderEngine {
         return bitmap
     }
 
-    func generateRepair(url: URL, state: EditState, correction: ManualBlemishCorrection) throws -> ImageRepair {
+    func generateRepair(url: URL, state: EditState, correction: ManualBlemishCorrection,
+                        diagnostics: InpaintingDiagnostics? = nil) throws -> ImageRepair {
         if sourceURL != url { clearCaches(); sourceURL = url }
         // Inpainting and depth inference must not retain their model workspaces together.
         depthLensEngine = nil
@@ -408,12 +409,21 @@ actor RenderEngine {
         cinematicGlowGPU = nil
         context.clearCaches()
         defer { context.clearCaches() }
+        let decode = ContinuousClock.now
         let original = try preview(url: url, maximum: 2048, optics: state.renderingState.optics)
+        try Task.checkCancellation()
         var sourceState = state
         sourceState.repairs.removeAll { $0.id == correction.id }
-        let input = try ImageRepairRenderer.apply(CIImage(cgImage: original), repairs: sourceState.repairs)
-        let (png, rect) = try InpaintingRenderer.generate(input, correction: correction, context: context)
-        return ImageRepair(correction: correction, patchPNG: png, patchRect: rect, usesInpainting: true)
+        let originalInput = CIImage(cgImage: original)
+        let input = try ImageRepairRenderer.apply(originalInput, repairs: sourceState.repairs)
+        diagnostics?.phase("sourcePreparation", since: decode)
+        diagnostics?.measure("sourceImageWidth", Double(sourceWidth))
+        diagnostics?.measure("sourceImageHeight", Double(sourceHeight))
+        diagnostics?.measure("decodedImageWidth", Double(original.width))
+        diagnostics?.measure("decodedImageHeight", Double(original.height))
+        diagnostics?.image("00-original", originalInput, context: context)
+        if !sourceState.repairs.isEmpty { diagnostics?.image("01-source-with-prior-repairs", input, context: context) }
+        return try InpaintingRenderer.generate(input, correction: correction, context: context, diagnostics: diagnostics)
     }
 
     private func beautyMasks(for source: CIImage, state: EditState) throws -> BeautyMasks {

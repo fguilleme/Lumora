@@ -18,6 +18,8 @@ struct ManualBlemishCorrection: Codable, Sendable, Equatable, Identifiable {
   var manualSource: Bool?
   var generalRepair: Bool?
   var objectMask: EraserObjectMask?
+  /// Exposure applied to the reconstructed pixels before blending.
+  var repairExposure: Double?
 
   /// New eraser strokes cover the entire marked radius. Their transition
   /// extends a short distance outside it. Existing repairs keep their saved edge.
@@ -52,6 +54,9 @@ struct ManualBlemishCorrection: Codable, Sendable, Equatable, Identifiable {
     s.targetRadius = bound(targetRadius, 0.001, maximumRadius)
     s.feather = bound(feather, 0.15, 0.9)
     s.strength = bound(strength, 0, 100)
+    if let repairExposure {
+      s.repairExposure = repairExposure.isFinite ? bound(repairExposure, -2.5, 2.5) : 0
+    }
     s.confidence = bound(confidence, 0, 1)
     s.faceWidthFraction = bound(faceWidthFraction, 0.01, 1)
     s.targetStrokes=targetStrokes?.prefix(128).map { $0.validated(maximumRadius: maximumRadius) }

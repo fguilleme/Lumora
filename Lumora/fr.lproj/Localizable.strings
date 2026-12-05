@@ -1659,6 +1659,8 @@
 
 // Eraser object selection
 "Eraser mode" = "Mode de la gomme";
+"Inpainting diagnostics" = "Diagnostic de reconstruction";
+"View reconstruction stages" = "Voir les étapes de reconstruction";
 "Object" = "Objet";
 "Remove object" = "Supprimer l’objet";
 "Selecting object…" = "Sélection de l’objet…";
@@ -1668,3 +1670,5 @@
 "Tap the object you want to remove." = "Touchez l’objet à supprimer.";
 "Object removal needs the offline repair model." = "La suppression d’objets nécessite le modèle de retouche hors ligne.";
 "On iOS 27, tap an object to select it with Vision and reconstruct the background on your device. Use Brush for small details or if Vision cannot isolate the object." = "Sous iOS 27, touchez un objet pour le sélectionner avec Vision et reconstruire le fond sur votre appareil. Utilisez Pinceau pour les petits détails ou si Vision ne parvient pas à isoler l’objet.";
+"Paint over any remaining shadow or object detail with Add. Use Erase to protect part of the background." = "Peignez sur l’ombre restante ou les détails oubliés avec Ajouter. Utilisez Effacer pour protéger une partie du fond.";
+"Repair exposure" = "Exposition du raccord";

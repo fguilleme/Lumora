@@ -56,3 +56,57 @@ private func pixels(_ image: CIImage, extent: CGRect, context: CIContext) -> [UI
     let bitmap = try #require(context.createCGImage(CIImage(color: .white).cropped(to: extent), from: extent))
     #expect(try EraserObjectMask.selecting(bitmap, at: .init(x: 0.5, y: 0.5), context: context) == nil)
 }
+
+@Test func largeObjectFillRestoresDistinctSurfaceColorsWithoutChangingTheSurroundings() throws {
+    let context = CIContext()
+    let extent = CGRect(x: 0, y: 0, width: 384, height: 384)
+    let source = CIImage(color: CIColor(red: 0.82, green: 0.05, blue: 0.07)).cropped(to: extent)
+    let wood = CIImage(color: CIColor(red: 0.84, green: 0.59, blue: 0.28))
+        .cropped(to: CGRect(x: 128, y: 0, width: 128, height: 384))
+    let wall = CIImage(color: CIColor(red: 0.13, green: 0.53, blue: 0.79))
+        .cropped(to: CGRect(x: 256, y: 0, width: 128, height: 384))
+    let background = wall.composited(over: wood.composited(over: source))
+    let target = CIImage(color: .white).cropped(to: extent.insetBy(dx: 42, dy: 80))
+        .composited(over: CIImage(color: .black).cropped(to: extent))
+    let palette = try #require(try InpaintingColorRefinement.palette(from: background, inferenceMask: target, context: context))
+    let fill = background.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0.6])
+    let refined = InpaintingColorRefinement.apply(to: fill, target: target, palette: palette)
+    let original = pixels(background, extent: extent, context: context)
+    let before = pixels(fill, extent: extent, context: context)
+    let after = pixels(refined, extent: extent, context: context)
+    for column in [88, 192, 296] {
+        let index = (192 * 384 + column) * 4
+        let baseline = (index..<index + 3).reduce(0) { $0 + abs(Int(before[$1]) - Int(original[$1])) }
+        let refinedError = (index..<index + 3).reduce(0) { $0 + abs(Int(after[$1]) - Int(original[$1])) }
+        #expect(refinedError < baseline)
+    }
+    #expect(after.prefix(384 * 4) == before.prefix(384 * 4))
+    #expect(try InpaintingColorRefinement.palette(from: source, inferenceMask: target, context: context) == nil)
+}
+
+@Test func objectEraserAcceptsAConnectedCompletionButKeepsPreciseSelections() throws {
+    let context = CIContext()
+    let extent = CGRect(x: 0, y: 0, width: 160, height: 128)
+    let tap = MaskPoint(x: 0.45, y: 0.60)
+    let body = CGRect(x: 41, y: 25, width: 60, height: 55)
+    let contents = CGRect(x: 45, y: 78, width: 50, height: 24)
+    let unrelated = CGRect(x: 105, y: 40, width: 25, height: 32)
+    func mask(_ parts: [CGRect]) throws -> EraserObjectMask {
+        let photo = parts.reduce(CIImage(color: .black).cropped(to: extent)) { image, rect in
+            CIImage(color: .white).cropped(to: rect).composited(over: image)
+        }
+        let bitmap = try #require(context.createCGImage(photo, from: extent))
+        let selection = try EraserObjectMask.selecting(bitmap, at: tap, context: context)
+        return try #require(selection)
+    }
+    let bodyMask = try mask([body])
+    let complete = try mask([body, contents])
+    let detached = try mask([body, unrelated])
+    let small = try mask([CGRect(x: 65, y: 44, width: 16, height: 16)])
+    let shifted = try mask([CGRect(x: 55, y: 30, width: 61, height: 70)])
+    #expect(try complete.completes(bodyMask, imageSize: extent.size, context: context))
+    #expect(try !complete.completes(small, imageSize: extent.size, context: context))
+    #expect(try !detached.completes(bodyMask, imageSize: extent.size, context: context))
+    #expect(try !shifted.completes(bodyMask, imageSize: extent.size, context: context))
+    #expect(try !bodyMask.completes(bodyMask, imageSize: extent.size, context: context))
+}

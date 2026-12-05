@@ -4,6 +4,9 @@ struct SmartEraserView: View {
     let session: EditorSession
     private let modelDownload = RepairModelDownload.shared
     @State private var selectedParameter = "eraser-size"
+    #if DEBUG
+    @State private var showDiagnostics = false
+    #endif
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
@@ -34,11 +37,25 @@ struct SmartEraserView: View {
                         onReset: { _ in session.eraserBrushDiameter = 44 })
                 }
                 modelDownloadControls
+                #if DEBUG
+                Toggle("Inpainting diagnostics", isOn: Binding(get: { session.inpaintingDiagnosticsEnabled },
+                                                                set: { session.inpaintingDiagnosticsEnabled = $0 }))
+                    .font(.caption)
+                if session.lastInpaintingDiagnostics != nil {
+                    Button("View reconstruction stages", systemImage: "waveform.path") { showDiagnostics = true }
+                        .font(.caption)
+                }
+                #endif
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 14)
         }
         .accessibilityIdentifier("smart-eraser-controls")
+        #if DEBUG
+        .sheet(isPresented: $showDiagnostics) {
+            if let directory = session.lastInpaintingDiagnostics { InpaintingDiagnosticsView(directory: directory) }
+        }
+        #endif
     }
 
     @ViewBuilder private var modelDownloadControls: some View {
@@ -87,3 +104,34 @@ struct SmartEraserView: View {
         }
     }
 }
+
+#if DEBUG
+private struct InpaintingDiagnosticsView: View {
+    let directory: URL
+
+    private var files: [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [])
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(files, id: \.self) { file in
+                NavigationLink(file.lastPathComponent) {
+                    ScrollView([.vertical, .horizontal]) {
+                        if let image = UIImage(contentsOfFile: file.path) {
+                            Image(uiImage: image).resizable().scaledToFit().frame(width: 720)
+                        } else if let report = try? String(contentsOf: file, encoding: .utf8) {
+                            Text(report).font(.system(.caption, design: .monospaced)).textSelection(.enabled).padding()
+                        }
+                    }
+                    .navigationTitle(file.lastPathComponent)
+                    .toolbar { ShareLink(item: file) }
+                }
+            }
+            .navigationTitle("Inpainting diagnostics")
+            .toolbar { ShareLink(items: files) }
+        }
+    }
+}
+#endif

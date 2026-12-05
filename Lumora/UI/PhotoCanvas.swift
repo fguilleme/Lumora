@@ -303,7 +303,7 @@ struct PhotoCanvas: View {
                 .overlay {
                     if healingActive, let map = healingGeometry, !showingOriginal {
                         HealingGuides(corrections: healingCorrections, selected: healingSelectedID, hiddenSources: healingHiddenSources,
-                            pendingObject: pendingEraserObject,
+                            pendingObject: pendingEraserObject, editingArea: healingPaintZone,
                             map: map, rect: sampledImageRect(viewSize: geometry.size,
                                 imageSize: CGSize(width: result.image.width, height: result.image.height),
                                 displayScale: displayScale, displayOffset: displayOffset),

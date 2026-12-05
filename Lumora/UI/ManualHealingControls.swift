@@ -50,7 +50,7 @@ struct ManualHealingControls: View {
             Text("Check the source: low confidence or manually moved.")
               .font(.caption).foregroundStyle(.orange)
           }
-          if c.objectMask == nil {
+          if general || c.objectMask == nil {
             Toggle(isOn: Binding(get:{session.healingPaintZone},set:{session.endHealingStroke();session.healingPaintZone=$0})) {
               if session.healingPaintZone {
                 Label("Finish editing area", systemImage: "checkmark")
@@ -60,11 +60,16 @@ struct ManualHealingControls: View {
             }
               .toggleStyle(.button).accessibilityIdentifier("healing-zone-mode")
           }
-          if session.healingPaintZone && c.objectMask == nil {
+          if session.healingPaintZone && (general || c.objectMask == nil) {
             Picker("Brush operation",selection:Binding(get:{session.healingEraseZone},set:{session.endHealingStroke();session.healingEraseZone=$0})) {
               Text("Add").tag(false);Text("Erase").tag(true)
             }.pickerStyle(.segmented)
-            Text("Add paints more of this correction area; Erase removes part of it. Finish editing to move the target or source, or tap another imperfection.").font(.caption)
+            if c.objectMask != nil {
+              Text("Paint over any remaining shadow or object detail with Add. Use Erase to protect part of the background.")
+                .font(.caption).foregroundStyle(.secondary)
+            } else {
+              Text("Add paints more of this correction area; Erase removes part of it. Finish editing to move the target or source, or tap another imperfection.").font(.caption)
+            }
           }
           LinearAdjustmentControl(parameters: parameters(c), selectedID: $selectedParameterID,
             onBegin: { parameter in
@@ -109,7 +114,17 @@ struct ManualHealingControls: View {
   private func parameters(_ correction: ManualBlemishCorrection) -> [LinearAdjustmentParameter] {
     let strength = LinearAdjustmentParameter(id: "healing-strength", title: String(localized: "Strength"),
       value: correction.strength, range: 0...100, step: 1, precision: 0, resetValue: 100)
-    if correction.objectMask != nil { return [strength] }
+    var appearance = [strength]
+    if general {
+      appearance.append(.init(id: "healing-exposure", title: String(localized: "Repair exposure"),
+        value: correction.repairExposure ?? 0, range: -2.5...2.5, step: 0.05, precision: 2, unit: " EV", resetValue: 0))
+    }
+    if correction.objectMask != nil {
+      guard session.healingPaintZone else { return appearance }
+      return [.init(id: "healing-zone-size", title: String(localized: "Brush size"),
+                    value: session.eraserBrushDiameter, range: 12...160, step: 1,
+                    precision: 0, unit: " pt", resetValue: 44)] + appearance
+    }
     var result: [LinearAdjustmentParameter] = []
     if session.healingPaintZone {
       result += [
@@ -125,10 +140,9 @@ struct ManualHealingControls: View {
         value: general ? session.healingDiameter(correction) : correction.targetRadius * 100,
         range: general ? 12...max(160, session.healingDiameter(correction)) : 0.1...5,
         step: general ? 1 : 0.1, precision: general ? 0 : 1, unit: general ? " pt" : "",
-        resetValue: general ? 44 : 0.8),
-      strength
+        resetValue: general ? 44 : 0.8)
     ]
-    return result
+    return result + appearance
   }
   private func set(_ id: String, _ value: Double, correction: ManualBlemishCorrection) {
     switch id {
@@ -140,6 +154,7 @@ struct ManualHealingControls: View {
       if general { session.resizeEraser(correction.id, diameter: value) }
       else { session.changeHealing(correction.id) { $0.resizeTarget(to: value / 100) } }
     case "healing-strength": session.changeHealing(correction.id) { $0.strength = value }
+    case "healing-exposure": session.changeHealing(correction.id) { $0.repairExposure = value == 0 ? nil : value }
     default: break
     }
   }

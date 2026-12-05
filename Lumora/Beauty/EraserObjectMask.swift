@@ -13,16 +13,8 @@ struct EraserObjectMask: Codable, Equatable, Sendable {
     }
 
     func image(in extent: CGRect, feather: Double) throws -> CIImage {
-        let destination = rect(in: extent)
-        guard destination.width > 0, destination.height > 0,
-              let bitmap = CIImage(data: png, options: [.colorSpace: NSNull()]) else { throw PhotoError.renderFailed }
-        let placed = bitmap.transformed(by: .init(scaleX: destination.width / bitmap.extent.width,
-                                                  y: destination.height / bitmap.extent.height))
-            .transformed(by: .init(translationX: destination.minX, y: destination.minY))
-            .composited(over: CIImage(color: .black).cropped(to: extent))
+        let core = try binaryImage(in: extent)
         let margin = Self.edgeMargin(in: extent, feather: feather)
-        // Threshold after interpolation, then place the transition outside the selected object.
-        let core = placed.applyingFilter("CIColorThreshold", parameters: ["inputThreshold": 0.5])
         let extended = core.clampedToExtent()
         let halo = extended.applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: margin])
             .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: margin * 0.5])
@@ -30,8 +22,76 @@ struct EraserObjectMask: Codable, Equatable, Sendable {
             .cropped(to: extent)
     }
 
+    func binaryImage(in extent: CGRect) throws -> CIImage {
+        let destination = rect(in: extent)
+        guard destination.width > 0, destination.height > 0,
+              let bitmap = CIImage(data: png, options: [.colorSpace: NSNull()]) else { throw PhotoError.renderFailed }
+        let placed = bitmap.transformed(by: .init(scaleX: destination.width / bitmap.extent.width,
+                                                  y: destination.height / bitmap.extent.height))
+            .transformed(by: .init(translationX: destination.minX, y: destination.minY))
+            .composited(over: CIImage(color: .black).cropped(to: extent))
+        return placed.applyingFilter("CIColorThreshold", parameters: ["inputThreshold": 0.5]).cropped(to: extent)
+    }
+
     static func edgeMargin(in extent: CGRect, feather: Double) -> Double {
         max(1, min(extent.width, extent.height) * 0.006 * feather)
+    }
+
+    /// Accept a larger Vision instance only when it completes the same silhouette.
+    func completes(_ selection: Self, imageSize: CGSize, context: CIContext) throws -> Bool {
+        guard imageSize.width > 0, imageSize.height > 0,
+              bounds.width <= selection.bounds.width * 1.65,
+              bounds.height <= selection.bounds.height * 1.65 else { return false }
+        let scale = min(1, 160 / max(imageSize.width, imageSize.height))
+        let width = max(1, Int((imageSize.width * scale).rounded()))
+        let height = max(1, Int((imageSize.height * scale).rounded()))
+        let extent = CGRect(x: 0, y: 0, width: width, height: height)
+        func rasterize(_ mask: Self) throws -> [UInt8] {
+            var pixels = [UInt8](repeating: 0, count: width * height)
+            let image = try mask.binaryImage(in: extent)
+            context.render(image, toBitmap: &pixels, rowBytes: width, bounds: extent, format: .L8, colorSpace: nil)
+            return pixels
+        }
+
+        let selected = try rasterize(selection)
+        var foreground = try rasterize(self)
+        var connected: [Int] = []
+        var selectedCount = 0
+        var foregroundCount = 0
+        for index in selected.indices {
+            let isSelected = selected[index] >= 128
+            let isForeground = foreground[index] >= 128
+            if isSelected { selectedCount += 1 }
+            if isForeground { foregroundCount += 1 }
+            if isSelected && isForeground {
+                connected.append(index)
+                foreground[index] = 0
+            }
+        }
+        let overlap = connected.count
+        // A small explicit selection keeps priority over a much larger instance.
+        guard selectedCount > 0,
+              selectedCount * 100 >= foregroundCount * 58,
+              selectedCount * 100 <= foregroundCount * 90,
+              overlap * 100 >= selectedCount * 96 else { return false }
+
+        var next = 0
+        while next < connected.count {
+            let index = connected[next]
+            next += 1
+            let x = index % width
+            let y = index / width
+            for row in max(0, y - 1)...min(height - 1, y + 1) {
+                for column in max(0, x - 1)...min(width - 1, x + 1) {
+                    let neighbor = row * width + column
+                    if foreground[neighbor] >= 128 {
+                        foreground[neighbor] = 0
+                        connected.append(neighbor)
+                    }
+                }
+            }
+        }
+        return (connected.count - overlap) * 100 >= (foregroundCount - overlap) * 90
     }
 
     /// Validate Vision's selected instance against the tap. Keep disconnected
