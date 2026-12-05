@@ -8,13 +8,16 @@ final class AIImageUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--app-store-image", "DetailFeedback.jpg", "--app-store-panel", "AI",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
-                               "-ai.provider", "custom", "-ai.customURL", "http://localhost:8765/v1/images/edits"]
+                               "-ai.provider", "custom", "-ai.customURL", "http://localhost:8765/v1/images/edits",
+                               "-ai.customModel", "fixture-model"]
         app.launch()
+        let instruction = "Apply a test edit to the current photo."
         let prompt = app.textFields["ai-prompt"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 30))
-        prompt.tap(); prompt.typeText("Apply a test edit to the current photo.")
+        prompt.tap(); prompt.typeText(instruction)
         app.buttons["Done"].tap()
         app.buttons["ai-generate"].tap()
+        confirmLocalSend(in: app)
         XCTAssertTrue(app.buttons["ai-save-copy"].waitForExistence(timeout: 20))
         app.buttons["Current photo"].tap()
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "AI result destination"; shot.lifetime = .keepAlways; add(shot)
@@ -23,10 +26,13 @@ final class AIImageUITests: XCTestCase {
         XCTAssertTrue(prompt.waitForExistence(timeout: 20))
         let tab = app.buttons["editor-tab-AI"]
         XCTAssertEqual(tab.value as? String, "Adjustments applied")
+        XCTAssertTrue(app.buttons["ai-used-instruction"].exists)
         app.buttons["Undo"].tap()
         XCTAssertEqual(tab.value as? String, "No adjustments")
+        XCTAssertFalse(app.buttons["ai-used-instruction"].exists)
         app.buttons["Redo"].tap()
         XCTAssertEqual(tab.value as? String, "Adjustments applied")
+        XCTAssertTrue(app.buttons["ai-used-instruction"].exists)
         app.terminate()
         // Restore the same isolated library rather than reimporting the fixture.
         app.launchArguments = ["--app-store-library", "--app-store-panel", "AI",
@@ -35,6 +41,8 @@ final class AIImageUITests: XCTestCase {
         XCTAssertTrue(tab.waitForExistence(timeout: 30))
         XCTAssertEqual(tab.value as? String, "Adjustments applied")
         XCTAssertTrue(app.descendants(matching: .any)["photo-canvas"].exists)
+        assertUsedInstruction(in: app, equals: instruction)
+        XCTAssertTrue(app.staticTexts["ai-used-model"].label.contains("fixture-model"))
     }
 
     @MainActor func testPortraitKeyboardKeepsFullWidthControls() {
@@ -117,11 +125,20 @@ final class AIImageUITests: XCTestCase {
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                "-ai.provider", "custom", "-ai.customURL", "http://localhost:8765/v1/images/edits"]
         app.launch()
+        let instruction = "Make an arbitrary edit; this is a loopback test, not a real AI image."
         let prompt = app.textFields["ai-prompt"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 30))
-        prompt.tap(); prompt.typeText("Make an arbitrary edit; this is a loopback test, not a real AI image.")
+        prompt.tap(); prompt.typeText(instruction)
         app.buttons["Done"].tap()
         app.buttons["ai-generate"].tap()
+        let alert = app.alerts["Send photo and instruction?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["ai-generate"].isEnabled)
+        XCTAssertFalse(app.buttons["ai-save-copy"].waitForExistence(timeout: 2))
+        app.buttons["ai-generate"].tap()
+        confirmLocalSend(in: app)
         let appeared = app.buttons["ai-save-copy"].waitForExistence(timeout: 15)
         if !appeared {
             let failure = XCTAttachment(screenshot: app.screenshot()); failure.name = "AI local request failure"; failure.lifetime = .keepAlways; add(failure)
@@ -133,6 +150,28 @@ final class AIImageUITests: XCTestCase {
         XCTAssertTrue(app.textFields["ai-prompt"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["ai-review"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["photo-canvas"].exists)
+        app.terminate()
+        app.launchArguments = ["--app-store-library", "--app-store-panel", "AI",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        assertUsedInstruction(in: app, equals: instruction)
+    }
+
+    @MainActor private func assertUsedInstruction(in app: XCUIApplication, equals instruction: String) {
+        let disclosure = app.buttons["ai-used-instruction"]
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 30))
+        disclosure.tap()
+        let used = app.staticTexts["ai-used-prompt"]
+        XCTAssertTrue(used.waitForExistence(timeout: 5))
+        XCTAssertEqual(used.label, instruction)
+    }
+
+    @MainActor private func confirmLocalSend(in app: XCUIApplication) {
+        let alert = app.alerts["Send photo and instruction?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@",
+            "http://localhost:8765/v1/images/edits")).firstMatch.exists)
+        alert.buttons["Send to localhost"].tap()
     }
 
     @MainActor func testConnectionsAndReusableInstructions() {

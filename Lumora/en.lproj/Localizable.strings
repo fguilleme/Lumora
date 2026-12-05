@@ -72,6 +72,13 @@
 "The three swatches beside the style name show the tints for shadows, midtones, and highlights. Adjusting the wheel or a control changes the style to Custom." = "The three swatches beside the style name show the tints for shadows, midtones, and highlights. Adjusting the wheel or a control changes the style to Custom.";
 "Buttons rotate by quarter-turns or flip horizontally or vertically. Reset restores the geometry controls to their initial values." = "Buttons rotate by quarter-turns or flip horizontally or vertically. Reset restores the geometry controls to their initial values.";
 "Cancel" = "Cancel";
+"After you confirm, Lumora sends a copy of the photo and your instruction to %@." = "After you confirm, Lumora sends a copy of the photo and your instruction to %@.";
+"Send photo and instruction?" = "Send photo and instruction?";
+"Send to %@" = "Send to %@";
+"Lumora will send a rendered copy of your photo and your instruction to %@ to generate an edited image. The service’s data retention policy applies." = "Lumora will send a rendered copy of your photo and your instruction to %@ to generate an edited image. The service’s data retention policy applies.";
+"The photo, instruction, or destination changed. Tap Generate again to confirm." = "The photo, instruction, or destination changed. Tap Generate again to confirm.";
+"After you confirm, Lumora sends the current photo and your instruction to the selected service. The copy is limited to 2048 pixels on its longest edge, without metadata. Review the result, then choose whether to modify the current photo or create a new image. Your imported original is preserved." = "After you confirm, Lumora sends the current photo and your instruction to the selected service. The copy is limited to 2048 pixels on its longest edge, without metadata. Review the result, then choose whether to modify the current photo or create a new image. Your imported original is preserved.";
+"After you confirm, Lumora sends a rendered copy of the current photo and your instruction to OpenAI, fal.ai or a custom server. Review the result, then choose Current photo or New image. Applying to the current photo keeps its library entry and supports Undo. The imported original is preserved." = "After you confirm, Lumora sends a rendered copy of the current photo and your instruction to OpenAI, fal.ai or a custom server. Review the result, then choose Current photo or New image. Applying to the current photo keeps its library entry and supports Undo. The imported original is preserved.";
 "Cancel export" = "Cancel export";
 "Cancelling…" = "Cancelling…";
 "Center (EV)" = "Center (EV)";
@@ -1571,6 +1578,7 @@
 "AI connections" = "AI connections";
 "Custom server" = "Custom server";
 "Provider" = "Provider";
+"Used instruction" = "Used instruction";
 "Model" = "Model";
 "Manage OpenAI API keys" = "Manage OpenAI API keys";
 "Manage fal.ai API keys" = "Manage fal.ai API keys";

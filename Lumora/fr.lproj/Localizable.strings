@@ -72,6 +72,13 @@
 "The three swatches beside the style name show the tints for shadows, midtones, and highlights. Adjusting the wheel or a control changes the style to Custom." = "Les trois pastilles à côté du nom du style montrent les teintes des ombres, des tons moyens et des hautes lumières. Modifier la roue ou un réglage fait passer le style à Personnalisé.";
 "Buttons rotate by quarter-turns or flip horizontally or vertically. Reset restores the geometry controls to their initial values." = "Les boutons tournent par quarts de tour ou inversent horizontalement/verticalement. Réinitialiser remet les corrections de ce panneau à leur état initial.";
 "Cancel" = "Annuler";
+"After you confirm, Lumora sends a copy of the photo and your instruction to %@." = "Après votre confirmation, Lumora envoie une copie de la photo et votre consigne à %@.";
+"Send photo and instruction?" = "Envoyer la photo et la consigne ?";
+"Send to %@" = "Envoyer à %@";
+"Lumora will send a rendered copy of your photo and your instruction to %@ to generate an edited image. The service’s data retention policy applies." = "Lumora enverra une copie de la photo avec vos réglages et votre consigne à %@ pour générer une image retouchée. Le service applique sa propre politique de conservation.";
+"The photo, instruction, or destination changed. Tap Generate again to confirm." = "La photo, la consigne ou la destination a changé. Touchez à nouveau Générer pour confirmer.";
+"After you confirm, Lumora sends the current photo and your instruction to the selected service. The copy is limited to 2048 pixels on its longest edge, without metadata. Review the result, then choose whether to modify the current photo or create a new image. Your imported original is preserved." = "Après votre confirmation, Lumora envoie la photo actuelle et votre consigne au service choisi. La copie est limitée à 2 048 pixels sur son grand côté, sans métadonnées. Vérifiez le résultat, puis choisissez de modifier la photo actuelle ou de créer une nouvelle image. L’original importé est préservé.";
+"After you confirm, Lumora sends a rendered copy of the current photo and your instruction to OpenAI, fal.ai or a custom server. Review the result, then choose Current photo or New image. Applying to the current photo keeps its library entry and supports Undo. The imported original is preserved." = "Après votre confirmation, Lumora envoie une copie du rendu actuel et votre consigne à OpenAI, fal.ai ou à un serveur personnalisé. Vérifiez le résultat, puis choisissez Photo actuelle ou Nouvelle image. Modifier la photo actuelle conserve son entrée dans la bibliothèque et permet d’annuler la retouche. L’original importé est préservé.";
 "Cancel export" = "Annuler l’export";
 "Cancelling…" = "Annulation en cours…";
 "Center (EV)" = "Centre (EV)";
@@ -1579,6 +1586,7 @@
 "AI connections" = "Connexions IA";
 "Custom server" = "Serveur personnalisé";
 "Provider" = "Fournisseur";
+"Used instruction" = "Consigne utilisée";
 "Model" = "Modèle";
 "Manage OpenAI API keys" = "Gérer les clés API OpenAI";
 "Manage fal.ai API keys" = "Gérer les clés API fal.ai";

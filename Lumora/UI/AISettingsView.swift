@@ -84,7 +84,7 @@ struct AISettingsView: View {
                 if let error { Section { Text(error).foregroundStyle(.orange) } }
                 else if let message { Section { Text(message).foregroundStyle(.secondary) } }
                 Section {
-                    Text("Only Generate sends the current photo and instruction to the selected service. The copy is limited to 2048 pixels on its longest edge, without metadata. Review the result, then choose whether to modify the current photo or create a new image. Your imported original is preserved.")
+                    Text("After you confirm, Lumora sends the current photo and your instruction to the selected service. The copy is limited to 2048 pixels on its longest edge, without metadata. Review the result, then choose whether to modify the current photo or create a new image. Your imported original is preserved.")
                 } header: { Text("Photos and privacy") }
             }
             .navigationTitle("AI settings")

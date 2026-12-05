@@ -476,6 +476,10 @@ final class EditorSession {
     }
     var originalURL: URL? { originalSourceURL }
     var editingURL: URL? { sourceURL }
+    var activeAIParameters: AIImageParameters? {
+        if let revision = state.aiImage { return revision.parameters }
+        return document?.originalAIParameters
+    }
     /// UI comparison only: processing geometry must keep using the active raster's dimensions.
     var comparisonImage: CGImage? { state.aiImage == nil ? nil : originalPreview }
     @ObservationIgnored private var revision = 0
@@ -819,7 +823,7 @@ final class EditorSession {
         }
     }
 
-    func importPhoto(at url: URL, temporary: Bool = false) async {
+    func importPhoto(at url: URL, temporary: Bool = false, originalAIParameters: AIImageParameters? = nil) async {
         importGeneration += 1
         let token = importGeneration
         photoOpening = .original
@@ -829,7 +833,7 @@ final class EditorSession {
             if temporary { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         }
         do {
-            let imported = try await store.importPhoto(at: url)
+            let imported = try await store.importPhoto(at: url, originalAIParameters: originalAIParameters)
             let original = await store.originalURL(for: imported)
             // Validate before replacing a working document.
             let preview = try await engine.render(url: original, state: imported.state, quality: .high)
@@ -852,7 +856,7 @@ final class EditorSession {
 
     /// Applying a complete AI render starts a new raster baseline, in the same
     /// document. The previous baseline and all its controls remain one Undo away.
-    func applyAIImage(at url: URL, expectedSource: URL, expectedState: EditState) async -> Bool {
+    func applyAIImage(at url: URL, parameters: AIImageParameters, expectedSource: URL, expectedState: EditState) async -> Bool {
         finishInteraction()
         guard let document, let originalSourceURL, sourceURL == expectedSource, state == expectedState else {
             error = String(localized: "The photo has changed since this AI request. Generate again, or save the result as a new photo.")
@@ -860,7 +864,7 @@ final class EditorSession {
         }
         var stored: AIImageReference?
         do {
-            let reference = try await store.addAIImage(at: url, to: document)
+            let reference = try await store.addAIImage(at: url, to: document, parameters: parameters)
             stored = reference
             var next = EditState()
             next.aiImage = reference

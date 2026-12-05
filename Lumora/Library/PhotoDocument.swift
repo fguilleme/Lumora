@@ -7,6 +7,7 @@ struct PhotoDocument: Codable, Sendable, Identifiable {
     var createdAt: Date
     var schemaVersion = 1
     var state = EditState()
+    var originalAIParameters: AIImageParameters?
 }
 
 struct LibraryDocument: Sendable, Identifiable {

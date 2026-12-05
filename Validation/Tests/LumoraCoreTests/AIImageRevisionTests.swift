@@ -15,11 +15,14 @@ import UniformTypeIdentifiers
     let store = DocumentStore(root: root.appendingPathComponent("Library"))
     var document = try await store.importPhoto(at: original)
     let immutableURL = await store.originalURL(for: document)
-    let reference = try await store.addAIImage(at: replacement, to: document)
+    let parameters = AIImageParameters(prompt: "Colorise la photo et préserve le cadrage.", configuration: AIConfiguration(
+        provider: .custom, customURL: "http://mac.local:8000/v1/images/edits", customModel: "qwen-edit-2.1"))
+    let reference = try await store.addAIImage(at: replacement, to: document, parameters: parameters)
     document.state.aiImage = reference
     try await store.save(document, revision: 1)
     let restored = try await DocumentStore(root: root.appendingPathComponent("Library")).load(document.id)
     #expect(restored.state.aiImage == reference)
+    #expect(restored.state.aiImage?.parameters == parameters)
     #expect(try await store.list().count == 1)
     #expect(try Data(contentsOf: immutableURL) == originalBytes)
     let active = await store.editingURL(for: restored)
@@ -36,10 +39,29 @@ import UniformTypeIdentifiers
     #expect(try Data(contentsOf: immutableURL) == originalBytes)
 }
 
+@Test func generatedCopyKeepsParametersInItsDocument() async throws {
+    let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let source = try aiRevisionFixture(at: root.appendingPathComponent("generated.png"), red: 0.6)
+    let library = root.appendingPathComponent("Library")
+    let store = DocumentStore(root: library)
+    let parameters = AIImageParameters(prompt: "Restore the original colors.", configuration: AIConfiguration(
+        provider: .fal, falModel: " blackforestlabs/flux-3/edit-image "))
+    let document = try await store.importPhoto(at: source, originalAIParameters: parameters)
+    let restored = try await DocumentStore(root: library).load(document.id)
+    #expect(restored.originalAIParameters == parameters)
+    #expect(restored.originalAIParameters?.model == "blackforestlabs/flux-3/edit-image")
+    #expect(restored.state == EditState())
+    let original = await store.originalURL(for: restored)
+    #expect(try Data(contentsOf: original) == Data(contentsOf: source))
+}
+
 @Test func aiRevisionUndoRestoresSettingsAndPresetNeverCarriesPrivateAssets() throws {
     var before = EditState()
     before.exposure = 1.25; before.contrast = 27; before.geometry.straighten = 3
-    var after = EditState(); after.aiImage = AIImageReference()
+    var after = EditState()
+    after.aiImage = AIImageReference(parameters: AIImageParameters(prompt: "A private instruction.", configuration: AIConfiguration()))
     var history = HistoryManager()
     history.begin("AI edit", state: before); history.commit(after)
     #expect(history.undo() == before)
@@ -48,6 +70,9 @@ import UniformTypeIdentifiers
     #expect(preset.values.aiImage == nil)
     let old = try JSONDecoder().decode(EditState.self, from: Data("{\"exposure\":1.25}".utf8))
     #expect(old.aiImage == nil && old.exposure == 1.25)
+    let legacyID = UUID()
+    let legacy = try JSONDecoder().decode(AIImageReference.self, from: Data("{\"id\":\"\(legacyID)\"}".utf8))
+    #expect(legacy.id == legacyID && legacy.parameters == nil)
     let decoded = try JSONDecoder().decode(EditState.self, from: JSONEncoder().encode(after))
     #expect(decoded == after)
 }

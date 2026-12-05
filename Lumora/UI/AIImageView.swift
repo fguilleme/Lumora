@@ -1,12 +1,31 @@
 import SwiftUI
 
 struct AIImageView: View {
+    private struct PendingSend {
+        let documentID: UUID
+        let request: ExportRequest
+        let prompt: String
+        let configuration: AIConfiguration
+        let endpoint: URL
+
+        var recipient: String {
+            configuration.provider == .custom
+                ? (endpoint.host ?? configuration.provider.title)
+                : configuration.provider.title
+        }
+
+        var destination: String {
+            configuration.provider == .custom ? endpoint.absoluteString : (endpoint.host ?? recipient)
+        }
+    }
+
     let session: EditorSession
     @Bindable var controller: AIImageController
     @State private var library = AIPromptLibrary()
     @State private var showSettings = false
     @State private var showPrompts = false
     @State private var showSavePrompt = false
+    @State private var pendingSend: PendingSend?
     @State private var promptName = ""
     @State private var showResult = false
     @AppStorage("ai.provider") private var providerRaw = AIProvider.openAI.rawValue
@@ -15,8 +34,9 @@ struct AIImageView: View {
     @AppStorage("ai.customURL") private var customURL = ""
     @AppStorage("ai.customModel") private var customModel = ""
     @FocusState private var editingPrompt: Bool
+    private var trimmedPrompt: String { controller.prompt.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var validPrompt: Bool {
-        !controller.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && controller.prompt.count <= 32_000
+        !trimmedPrompt.isEmpty && controller.prompt.count <= 32_000
     }
     private var configuration: AIConfiguration {
         AIConfiguration(provider: AIProvider(rawValue: providerRaw) ?? .openAI,
@@ -72,10 +92,33 @@ struct AIImageView: View {
                         Button("Discard", role: .destructive) { controller.discard() }.frame(minHeight: 44)
                     }
                 }
+                if let parameters = session.activeAIParameters {
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: parameters.prompt)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("ai-used-prompt")
+                            LabeledContent("Provider") { Text(parameters.providerTitle) }
+                            if let model = parameters.model {
+                                LabeledContent("Model") {
+                                    Text(verbatim: model)
+                                        .accessibilityIdentifier("ai-used-model")
+                                }
+                            }
+                        }
+                        .font(.callout)
+                        .padding(.top, 6)
+                    } label: {
+                        Label("Used instruction", systemImage: "doc.text")
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("ai-used-instruction")
+                    }
+                }
                 if let error = controller.error { Text(error).font(.caption).foregroundStyle(.orange) }
                 if controller.prompt.count > 32_000 { Text(AIImageError.invalidPrompt.localizedDescription).font(.caption).foregroundStyle(.orange) }
                 if let notice = controller.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-                Text(String(format: String(localized: "Generate sends a photo copy and your instruction to %@."), configuration.destination))
+                Text("After you confirm, Lumora sends a copy of the photo and your instruction to \(configuration.destination).")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if configuration.provider != .custom {
                     Text("Uses your API credits. The original is kept.").font(.caption).foregroundStyle(.secondary)
@@ -93,6 +136,15 @@ struct AIImageView: View {
             TextField("Name", text: $promptName)
             Button("Save") { library.save(name: promptName, text: controller.prompt) }
             Button("Cancel", role: .cancel) {}
+        }
+        .alert("Send photo and instruction?", isPresented: Binding(
+            get: { pendingSend != nil },
+            set: { if !$0 { pendingSend = nil } }
+        ), presenting: pendingSend) { pending in
+            Button("Send to \(pending.recipient)") { send(pending) }
+            Button("Cancel", role: .cancel) {}
+        } message: { pending in
+            Text("Lumora will send a rendered copy of your photo and your instruction to \(pending.destination) to generate an edited image. The service’s data retention policy applies.")
         }
         .onChange(of: controller.resultURL) { _, url in if url != nil { showResult = true } }
     }
@@ -127,17 +179,38 @@ struct AIImageView: View {
         if controller.isBusy {
             Button("Cancel", role: .cancel) { controller.cancel() }.frame(minHeight: 44)
         } else {
-            Button {
-                editingPrompt = false; session.finishInteraction()
-                if let request = session.exportRequest() {
-                    controller.start(request, engine: session.exportEngine, configuration: configuration)
-                }
-            } label: { Label("Generate", systemImage: "sparkles").lineLimit(1) }
+            Button(action: prepareSend) { Label("Generate", systemImage: "sparkles").lineLimit(1) }
                 .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 10))
                 .tint(.mint).foregroundStyle(.black)
                 .disabled(!validPrompt || session.isImporting)
                 .accessibilityIdentifier("ai-generate")
         }
+    }
+
+    private func prepareSend() {
+        editingPrompt = false
+        guard validPrompt, !session.isImporting, let documentID = session.document?.id else { return }
+        let configuration = configuration
+        do {
+            let endpoint = try configuration.endpoint
+            guard let request = session.exportRequest() else { return }
+            controller.error = nil
+            pendingSend = PendingSend(documentID: documentID, request: request, prompt: trimmedPrompt,
+                                      configuration: configuration, endpoint: endpoint)
+        } catch { controller.error = error.localizedDescription }
+    }
+
+    private func send(_ pending: PendingSend) {
+        pendingSend = nil
+        guard !session.isImporting, session.document?.id == pending.documentID,
+              configuration == pending.configuration, trimmedPrompt == pending.prompt,
+              let current = session.exportRequest(), current.sourceURL == pending.request.sourceURL,
+              current.state == pending.request.state else {
+            controller.error = String(localized: "The photo, instruction, or destination changed. Tap Generate again to confirm.")
+            return
+        }
+        controller.start(pending.request, prompt: pending.prompt, engine: session.exportEngine,
+                         configuration: pending.configuration)
     }
 
     private var promptSheet: some View {
@@ -196,15 +269,16 @@ private struct AIResultView: View {
                 if let saveError { Text(saveError).font(.caption).foregroundStyle(.orange).padding(.horizontal) }
                 if saving { AnimatedLoadingMessage("Saving AI copy…", compact: true) }
                 Button(LocalizedStringKey(modifyCurrent ? "Apply to current photo" : "Save as new photo")) {
-                    guard let url = controller.resultURL else { return }
+                    guard let url = controller.resultURL, let parameters = controller.resultParameters else { return }
                     saving = true; saveError = nil
                     Task {
                         let succeeded: Bool
                         if modifyCurrent, let source = controller.sourceURL, let state = controller.sourceState {
-                            succeeded = await session.applyAIImage(at: url, expectedSource: source, expectedState: state)
+                            succeeded = await session.applyAIImage(at: url, parameters: parameters,
+                                                                   expectedSource: source, expectedState: state)
                         } else {
                             let previous = session.document?.id
-                            await session.importPhoto(at: url)
+                            await session.importPhoto(at: url, originalAIParameters: parameters)
                             succeeded = session.document?.id != previous
                         }
                         saving = false

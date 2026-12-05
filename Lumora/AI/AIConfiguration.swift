@@ -12,7 +12,7 @@ enum AIProvider: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-struct AIConfiguration: Sendable {
+struct AIConfiguration: Equatable, Sendable {
     var provider: AIProvider = .openAI
     var gptModel: GPTImageModel = .sunburst
     var falModel = Self.defaultFalModel

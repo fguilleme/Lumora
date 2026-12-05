@@ -292,7 +292,7 @@ private enum EditorHelpTopic: String, CaseIterable, Identifiable {
         case .lighting: "Lighting is an experimental simulation using estimated depth. It is disabled by default, including for existing photos. Enable it explicitly to try it; it does not reconstruct the real scene lighting."
         case .beauty: "Beauty adjusts detected faces without changing their shape. Its masks and frequency separation preserve texture; inspect skin and eyes at 100%."
         case .repair: "Tap an object to remove it. Small areas use a local source; larger areas are reconstructed on the device. Download the model once to enable reconstruction."
-        case .ai: "AI sends a rendered copy of the current photo and your instruction to OpenAI, fal.ai or a custom server. Review the result, then choose Current photo or New image. Applying to the current photo keeps its library entry and supports Undo; the imported original is preserved."
+        case .ai: "After you confirm, Lumora sends a rendered copy of the current photo and your instruction to OpenAI, fal.ai or a custom server. Review the result, then choose Current photo or New image. Applying to the current photo keeps its library entry and supports Undo. The imported original is preserved."
         case .optics: "Optics corrects lens defects. A manufacturer profile is available only when the RAW exposes a compatible one; manual adjustments remain available otherwise."
         case .geometry: "Geometry changes orientation, perspective, and framing. It changes which part of the photo is visible without altering the source file."
         case .masks: "Masks creates layers for local adjustments. Select a mask here, then use controls in other tabs to edit only its area."

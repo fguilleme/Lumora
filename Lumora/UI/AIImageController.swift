@@ -13,6 +13,7 @@ final class AIImageController {
     private(set) var result: CGImage?
     private(set) var reference: CGImage?
     private(set) var resultURL: URL?
+    private(set) var resultParameters: AIImageParameters?
     private(set) var sourceURL: URL?
     private(set) var sourceState: EditState?
     var error: String?
@@ -21,9 +22,8 @@ final class AIImageController {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var directory: URL?
 
-    func start(_ request: ExportRequest, engine: RenderEngine, configuration: AIConfiguration) {
+    func start(_ request: ExportRequest, prompt: String, engine: RenderEngine, configuration: AIConfiguration) {
         guard !isBusy else { return }
-        let prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, prompt.count <= 32_000 else { error = AIImageError.invalidPrompt.localizedDescription; return }
         let key: String
         do {
@@ -76,6 +76,7 @@ final class AIImageController {
                 }.value
                 try Task.checkCancellation()
                 guard token == generation else { return }
+                resultParameters = AIImageParameters(prompt: prompt, configuration: configuration)
                 self.reference = reference; result = output; resultURL = destination
             } catch is CancellationError {} catch {
                 if token == generation { self.error = error.localizedDescription }
@@ -90,7 +91,7 @@ final class AIImageController {
     }
 
     func discard() {
-        result = nil; reference = nil; resultURL = nil
+        result = nil; reference = nil; resultURL = nil; resultParameters = nil
         sourceURL = nil; sourceState = nil
         if !isBusy, let directory { try? FileManager.default.removeItem(at: directory); self.directory = nil }
     }

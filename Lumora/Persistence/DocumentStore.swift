@@ -30,13 +30,13 @@ actor DocumentStore {
         let original = originalURL(for: document)
         return document.state.aiImage?.url(relativeTo: original) ?? original
     }
-    func addAIImage(at source: URL, to document: PhotoDocument) throws -> AIImageReference {
+    func addAIImage(at source: URL, to document: PhotoDocument, parameters: AIImageParameters? = nil) throws -> AIImageReference {
         try prepareDefaultStorageIfNeeded()
         let original = originalURL(for: document)
         guard !deleted.contains(document.id), FileManager.default.fileExists(atPath: original.path) else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let reference = AIImageReference()
+        let reference = AIImageReference(parameters: parameters)
         let destination = reference.url(relativeTo: original)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         // The reference is published in edits.json only after the copy and render succeed.
@@ -46,13 +46,14 @@ actor DocumentStore {
     func removeUncommittedAIImage(_ reference: AIImageReference, from document: PhotoDocument) {
         try? FileManager.default.removeItem(at: reference.url(relativeTo: originalURL(for: document)))
     }
-    func importPhoto(at source: URL) throws -> PhotoDocument {
+    func importPhoto(at source: URL, originalAIParameters: AIImageParameters? = nil) throws -> PhotoDocument {
         try prepareDefaultStorageIfNeeded()
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         let id = UUID()
         let filename = "original." + (source.pathExtension.isEmpty ? "image" : source.pathExtension)
-        let document = PhotoDocument(id: id, originalName: source.lastPathComponent, originalFilename: filename, createdAt: Date())
+        let document = PhotoDocument(id: id, originalName: source.lastPathComponent, originalFilename: filename,
+                                     createdAt: Date(), originalAIParameters: originalAIParameters)
         let directory = root.appendingPathComponent(id.uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
